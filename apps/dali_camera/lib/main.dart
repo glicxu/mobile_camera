@@ -1970,7 +1970,7 @@ class _CameraScreenState extends State<CameraScreen>
     );
   }
 
-  Future<void> showWatermarkUnlock() async {
+  Future<void> showWatermarkFeatures() async {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AnimatedBuilder(
@@ -1978,14 +1978,13 @@ class _CameraScreenState extends State<CameraScreen>
         builder: (dialogContext, _) {
           final entitlement = camera.watermarkEntitlement;
           final unlocked = entitlement.unlocked;
-          final busy = entitlement.loading || entitlement.purchasing;
-          final price = entitlement.price;
+          final busy = entitlement.loading || entitlement.enabling;
           return AlertDialog(
             title: Row(
               children: [
                 Icon(unlocked ? Icons.lock_open : Icons.lock_outline),
                 const SizedBox(width: 12),
-                const Expanded(child: Text('Lifetime watermark unlock')),
+                const Expanded(child: Text('Watermark features')),
               ],
             ),
             scrollable: true,
@@ -1995,8 +1994,8 @@ class _CameraScreenState extends State<CameraScreen>
               children: [
                 Text(
                   unlocked
-                      ? 'Visible watermark removal, hidden watermark creation, and your offline watermark profile are unlocked on this store account.'
-                      : 'One purchase removes the visible Dali Cam signature from new photos and unlocks hidden watermark creation and your offline watermark profile.',
+                      ? 'Visible watermark removal, hidden watermark creation, and your offline watermark profile are enabled on this device.'
+                      : 'Enable these free features to remove the visible Dali Cam signature from new photos, create hidden watermarks, and use your offline watermark profile.',
                 ),
                 const SizedBox(height: 16),
                 const ListTile(
@@ -2026,7 +2025,7 @@ class _CameraScreenState extends State<CameraScreen>
                   leading: Icon(Icons.cloud_off_outlined),
                   title: Text('Private and offline'),
                   subtitle: Text(
-                    'Photos stay on your device; only the store handles payment.',
+                    'Photos and watermark settings stay on your device. No account or payment is required.',
                   ),
                 ),
                 if (entitlement.loading) const LinearProgressIndicator(),
@@ -2038,22 +2037,15 @@ class _CameraScreenState extends State<CameraScreen>
             ),
             actions: [
               TextButton(
-                onPressed: busy ? null : camera.restoreWatermarkUnlock,
-                child: const Text('Restore purchases'),
-              ),
-              TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
                 child: Text(unlocked ? 'Done' : 'Not now'),
               ),
               if (!unlocked)
                 FilledButton.icon(
-                  key: const Key('purchaseWatermarkUnlock'),
-                  onPressed:
-                      busy || !entitlement.storeAvailable || price == null
-                      ? null
-                      : camera.purchaseWatermarkUnlock,
-                  icon: const Icon(Icons.lock_open),
-                  label: Text(price == null ? 'Unlock' : 'Unlock · $price'),
+                  key: const Key('enableWatermarkFeatures'),
+                  onPressed: busy ? null : camera.enableWatermarkFeatures,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: Text(entitlement.enabling ? 'Enabling…' : 'Enable'),
                 ),
             ],
           );
@@ -2122,14 +2114,14 @@ class _CameraScreenState extends State<CameraScreen>
                               title: const Text('Visible Dali watermark'),
                               subtitle: Text(
                                 camera.watermarkUnlocked
-                                    ? 'Removed from new photos with your Lifetime unlock.'
+                                    ? 'Removed from new photos with watermark features enabled.'
                                     : camera.watermarkRemoved
                                     ? 'Permanently removed from new photos.'
-                                    : 'Removal included with Lifetime watermark unlock.',
+                                    : 'Enable free watermark features to remove it.',
                               ),
                               onTap: camera.visibleWatermarkRemoved
                                   ? null
-                                  : showWatermarkUnlock,
+                                  : showWatermarkFeatures,
                             ),
                             ListTile(
                               key: const Key('watermarkProfile'),
@@ -2142,7 +2134,7 @@ class _CameraScreenState extends State<CameraScreen>
                               subtitle: Text(
                                 camera.watermarkUnlocked
                                     ? camera.watermarkProfileDescription
-                                    : 'Lifetime unlock required',
+                                    : 'Enable watermark features',
                               ),
                               trailing: Icon(
                                 camera.watermarkUnlocked
@@ -2153,7 +2145,7 @@ class _CameraScreenState extends State<CameraScreen>
                                   ? null
                                   : camera.watermarkUnlocked
                                   ? editWatermarkProfile
-                                  : showWatermarkUnlock,
+                                  : showWatermarkFeatures,
                             ),
                             ListTile(
                               key: const Key('hiddenWatermarkSetting'),
@@ -2162,11 +2154,11 @@ class _CameraScreenState extends State<CameraScreen>
                               subtitle: Text(
                                 camera.watermarkUnlocked
                                     ? 'Both embeds an invisible pixel signal and a metadata identifier. Photo Info detects each independently.'
-                                    : 'Locked · Purchase once to create hidden watermarks. Detection remains free.',
+                                    : 'Enable free watermark features to create hidden watermarks. Detection remains available.',
                               ),
                               onTap: camera.watermarkUnlocked
                                   ? null
-                                  : showWatermarkUnlock,
+                                  : showWatermarkFeatures,
                               trailing: camera.watermarkUnlocked
                                   ? DropdownButton<String>(
                                       key: const Key('hiddenWatermarkMode'),

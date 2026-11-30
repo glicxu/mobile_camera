@@ -941,7 +941,7 @@ class _PhotoMetadataEditorDialogState
           subtitle: Text(
             widget.watermarkCreationUnlocked || metadataWatermarkEnabled
                 ? 'Add or remove the invisible EXIF identifier. The pixel watermark is controlled when taking a photo.'
-                : 'Lifetime unlock required to add a watermark. Existing watermarks can still be viewed.',
+                : 'Enable free watermark features to add a watermark. Existing watermarks can still be viewed.',
           ),
           value: metadataWatermarkEnabled,
           onChanged:

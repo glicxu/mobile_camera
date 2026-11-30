@@ -358,3 +358,19 @@ identity and icon so development builds can coexist with production installs.
   with a baked-in signature are not retroactively modified.
 - Build 18 is a local device build. TestFlight remains 1.0.1 (13); coordinate
   store product benefit copy with the release of this updated app.
+
+## Free watermark activation — 1.0.1 (19)
+
+- Replaces the Lifetime purchase with Settings > Photos > Watermark features >
+  Enable. Activation is free, offline and saved on this device. It removes the
+  visible signature from new photos and enables hidden watermark creation and
+  the offline watermark profile. Existing enabled/paid unlocks are retained by
+  reusing their saved activation key. The five-version-tap visible removal is
+  unchanged.
+- Removes purchase/restore/payment controls, product pricing and the in-app
+  purchase SDK dependency. No store connection or payment is used by this flow.
+  This change does not modify live store product listings for older app builds.
+- 110 Flutter tests passed; analyzer reports no issues. Tests cover persisted
+  free activation, previous paid unlock migration, capture recipes, disabled
+  state, Settings activation and existing version-tap removal.
+- Build 19 is local to the connected phone; TestFlight remains 1.0.1 (13).

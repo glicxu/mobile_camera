@@ -11,113 +11,101 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widget_test.dart' show FakeHost;
 
-class SuccessfulUnlock extends FixedWatermarkEntitlement {
-  SuccessfulUnlock() : super(unlocked: false);
-
-  @override
-  Future<void> purchase() async {
-    unlocked = true;
-    notifyListeners();
-  }
-
-  @override
-  Future<void> restore() => purchase();
-}
-
 void main() {
-  for (final restoring in [false, true]) {
-    test(
-      '${restoring ? 'Restoring' : 'Buying'} Lifetime removes visible watermark and keeps hidden watermark access',
-      () async {
-        SharedPreferences.setMockInitialValues({});
-        final entitlement = SuccessfulUnlock();
-        final host = FakeHost();
-        final camera = CameraController(
-          host: host,
-          register: false,
-          watermarkEntitlement: entitlement,
-        );
-        await camera.initialize();
-        expect(camera.watermark, isTrue);
-        expect(camera.visibleWatermarkRemoved, isFalse);
-        var changes = 0;
-        camera.addListener(() => changes++);
-        if (restoring) {
-          await camera.restoreWatermarkUnlock();
-        } else {
-          await camera.purchaseWatermarkUnlock();
-        }
-        expect(changes, greaterThan(0));
-        expect(camera.watermark, isFalse);
-        expect(camera.visibleWatermarkRemoved, isTrue);
-        expect(camera.metadataHiddenWatermarkEnabled, isTrue);
-        expect(camera.pixelHiddenWatermarkEnabled, isTrue);
-        camera.watermark = true;
-        expect(
-          camera.watermark,
-          isFalse,
-          reason: 'Legacy settings cannot re-enable the signature after unlock',
-        );
-        await camera.capturePhoto(review: false);
-        final recipe =
-            (jsonDecode(host.capturedDebug!) as Map)['captureRecipe'] as Map;
-        expect(recipe['watermark'], isFalse);
-        expect(recipe['hiddenWatermarkPixels'], isTrue);
-        final prefs = await SharedPreferences.getInstance();
-        expect(
-          prefs.getBool('watermarkRemoved'),
-          isNull,
-          reason: 'Paid access must not create a separate permanent bypass',
-        );
-        camera.dispose();
-        entitlement.dispose();
-      },
-    );
-  }
-
   test(
-    'Existing Lifetime owners get visible removal on app initialization',
+    'Free enable persists locally and survives relaunch without a store',
     () async {
-      SharedPreferences.setMockInitialValues({'watermark': true});
-      final camera = CameraController(
-        host: FakeHost(),
-        watermarkEntitlement: FixedWatermarkEntitlement(),
-      );
-      await camera.initialize();
-      expect(camera.watermark, isFalse);
-      expect(camera.visibleWatermarkRemoved, isTrue);
-      await camera.pause();
-      camera.dispose();
+      SharedPreferences.setMockInitialValues({});
+      final access = LocalWatermarkEntitlement();
+      await access.initialize();
+      expect(access.unlocked, isFalse);
+      await access.enable();
+      expect(access.unlocked, isTrue);
+      expect(access.enabling, isFalse);
+      final restored = LocalWatermarkEntitlement();
+      await restored.initialize();
+      expect(restored.unlocked, isTrue);
+      access.dispose();
+      restored.dispose();
     },
   );
 
-  test('Incomplete purchase does not remove the visible watermark', () async {
+  test('Previous paid unlocks remain enabled', () async {
+    SharedPreferences.setMockInitialValues({'watermarkLifetimeUnlocked': true});
+    final access = LocalWatermarkEntitlement();
+    await access.initialize();
+    expect(access.unlocked, isTrue);
+    access.dispose();
+  });
+
+  test(
+    'Enabling removes visible signature and preserves hidden watermark features',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final access = LocalWatermarkEntitlement();
+      final host = FakeHost();
+      final camera = CameraController(
+        host: host,
+        register: false,
+        watermarkEntitlement: access,
+      );
+      await camera.initialize();
+      expect(camera.watermark, isTrue);
+      expect(camera.visibleWatermarkRemoved, isFalse);
+      var changes = 0;
+      camera.addListener(() => changes++);
+      await camera.enableWatermarkFeatures();
+      expect(changes, greaterThan(0));
+      expect(camera.watermark, isFalse);
+      expect(camera.visibleWatermarkRemoved, isTrue);
+      expect(camera.metadataHiddenWatermarkEnabled, isTrue);
+      expect(camera.pixelHiddenWatermarkEnabled, isTrue);
+      camera.watermark = true;
+      expect(camera.watermark, isFalse);
+      await camera.capturePhoto(review: false);
+      final recipe =
+          (jsonDecode(host.capturedDebug!) as Map)['captureRecipe'] as Map;
+      expect(recipe['watermark'], isFalse);
+      expect(recipe['hiddenWatermarkPixels'], isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('watermarkRemoved'), isNull);
+      camera.dispose();
+      access.dispose();
+    },
+  );
+
+  test('Leaving features disabled preserves the visible watermark', () async {
+    SharedPreferences.setMockInitialValues({});
+    final access = LocalWatermarkEntitlement();
     final camera = CameraController(
       host: FakeHost(),
       register: false,
-      watermarkEntitlement: FixedWatermarkEntitlement(unlocked: false),
+      watermarkEntitlement: access,
     );
-    await camera.purchaseWatermarkUnlock();
+    await camera.initialize();
     expect(camera.watermark, isTrue);
-    expect(camera.visibleWatermarkRemoved, isFalse);
+    expect(camera.metadataHiddenWatermarkEnabled, isFalse);
+    expect(camera.pixelHiddenWatermarkEnabled, isFalse);
     camera.dispose();
+    access.dispose();
   });
 
   testWidgets(
-    'Visible watermark setting advertises Lifetime removal and updates after purchase',
+    'Settings enables watermark features for free without payment controls',
     (tester) async {
+      SharedPreferences.setMockInitialValues({});
       PackageInfo.setMockInitialValues(
         appName: 'Dali Cam',
         packageName: 'com.dalifin.camera',
         version: '1.0.1',
-        buildNumber: '18',
+        buildNumber: '19',
         buildSignature: '',
       );
-      final entitlement = SuccessfulUnlock();
+      final access = LocalWatermarkEntitlement();
       final camera = CameraController(
         host: FakeHost(),
         register: false,
-        watermarkEntitlement: entitlement,
+        watermarkEntitlement: access,
       );
       await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
       await tester.pumpAndSettle();
@@ -131,20 +119,23 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('visibleWatermarkSetting')));
       await tester.pumpAndSettle();
-      expect(find.text('Lifetime watermark unlock'), findsOneWidget);
+      expect(find.text('Watermark features'), findsOneWidget);
       expect(find.text('Visible watermark removal'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('purchaseWatermarkUnlock')));
+      expect(find.text('Restore purchases'), findsNothing);
+      expect(find.textContaining('9.99'), findsNothing);
+      await tester.tap(find.byKey(const Key('enableWatermarkFeatures')));
       await tester.pumpAndSettle();
       expect(camera.watermark, isFalse);
+      expect(access.unlocked, isTrue);
       await tester.tap(find.text('Done').last);
       await tester.pumpAndSettle();
       expect(
-        find.text('Removed from new photos with your Lifetime unlock.'),
+        find.text('Removed from new photos with watermark features enabled.'),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());
       camera.dispose();
-      entitlement.dispose();
+      access.dispose();
     },
   );
 

@@ -22,7 +22,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
        watermarkEntitlement =
            watermarkEntitlement ??
            (host == null
-               ? StoreWatermarkEntitlement()
+               ? LocalWatermarkEntitlement()
                : FixedWatermarkEntitlement(unlocked: false)),
        _ownsWatermarkEntitlement = watermarkEntitlement == null {
     livePreviewEnabled = register;
@@ -293,14 +293,12 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   void _watermarkEntitlementChanged() => notifyListeners();
 
-  Future<void> purchaseWatermarkUnlock() => watermarkEntitlement.purchase();
-
-  Future<void> restoreWatermarkUnlock() => watermarkEntitlement.restore();
+  Future<void> enableWatermarkFeatures() => watermarkEntitlement.enable();
 
   Future<void> setHiddenWatermarkMode(String mode) async {
     if (busy) return;
     if (!watermarkUnlocked) {
-      message = 'Lifetime watermark access is required.';
+      message = 'Enable watermark features first.';
       notifyListeners();
       return;
     }
@@ -327,7 +325,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   Future<String?> setWatermarkPublicId(String value) async {
     if (busy) return 'Wait for the current camera operation to finish.';
-    if (!watermarkUnlocked) return 'Lifetime watermark access is required.';
+    if (!watermarkUnlocked) return 'Enable watermark features first.';
     final normalized = value.trim();
     if (normalized.isNotEmpty &&
         !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$').hasMatch(normalized)) {
@@ -353,7 +351,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   Future<String?> restoreWatermarkProfile(String recoveryCode) async {
     if (busy) return 'Wait for the current camera operation to finish.';
-    if (!watermarkUnlocked) return 'Lifetime watermark access is required.';
+    if (!watermarkUnlocked) return 'Enable watermark features first.';
     final recovery = parseDaliIdentityRecovery(recoveryCode);
     if (recovery == null) {
       return 'This recovery code is invalid, incomplete, or damaged.';
@@ -468,7 +466,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   Future<bool> editReviewMetadata(Map<String, String> metadata) async {
     if (metadata['hiddenWatermark'] == 'add' && !watermarkUnlocked) {
-      message = 'Unlock lifetime watermark access to add a watermark.';
+      message = 'Enable watermark features to add a watermark.';
       notifyListeners();
       return false;
     }

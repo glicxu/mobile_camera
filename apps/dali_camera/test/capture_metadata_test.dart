@@ -176,7 +176,7 @@ void main() {
       expect(camera.pixelHiddenWatermarkEnabled, isFalse);
       expect(
         await camera.setWatermarkPublicId('LOCKED-PROFILE'),
-        'Lifetime watermark access is required.',
+        'Enable watermark features first.',
       );
 
       camera.watermark = false;
@@ -191,7 +191,7 @@ void main() {
     },
   );
 
-  testWidgets('Locked watermark settings open the lifetime purchase gate', (
+  testWidgets('Disabled watermark settings open the free enable dialog', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(430, 932);
@@ -211,15 +211,15 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('photoSettingsGroup')));
     await tester.tap(find.byKey(const Key('photoSettingsGroup')));
     await tester.pumpAndSettle();
-    expect(find.text('Lifetime unlock required'), findsOneWidget);
+    expect(find.text('Enable watermark features'), findsOneWidget);
     expect(find.byKey(const Key('hiddenWatermarkMode')), findsNothing);
 
     await tester.tap(find.byKey(const Key('watermarkProfile')));
     await tester.pumpAndSettle();
-    expect(find.text('Lifetime watermark unlock'), findsOneWidget);
-    expect(find.text('Restore purchases'), findsOneWidget);
-    expect(find.byKey(const Key('purchaseWatermarkUnlock')), findsOneWidget);
-    expect(find.text(r'Unlock · $9.99'), findsOneWidget);
+    expect(find.text('Watermark features'), findsOneWidget);
+    expect(find.text('Restore purchases'), findsNothing);
+    expect(find.byKey(const Key('enableWatermarkFeatures')), findsOneWidget);
+    expect(find.text('Enable'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     camera.dispose();
