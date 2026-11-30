@@ -243,3 +243,12 @@ identity and icon so development builds can coexist with production installs.
 - Archive: `/tmp/dali-camera-1.0.1-build13.xcarchive`.
 - IPA: `/tmp/dali-camera-1.0.1-build13-export/dali_camera.ipa`.
 - IPA SHA-256: `ca5d7e025feb98a36de40bb7cc0b3d40ce8f0befd03be9d2141a0fa6293f1007`.
+- Uploaded successfully with no errors. Delivery/build ID:
+  `a7b1017a-9c19-458a-8812-900fa246a658`.
+- App Store Connect confirms `1.0.1 (13)` is `VALID` and internal TestFlight
+  state is `IN_BETA_TESTING`. Export compliance is recorded as no non-exempt
+  encryption. External beta review has not been submitted.
+- Rebuilt `lib/main.dart` in profile mode after the integration tests, verified
+  the dedicated Alayna development profile, installed the normal Dali Cam app
+  on the iPhone 13 Pro, and confirmed version `1.0.1 (13)` launches successfully.
+- Implementation/regression source commit: `76789ca` on `main`.
