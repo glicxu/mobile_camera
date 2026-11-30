@@ -14,6 +14,7 @@ import 'capture_settings.dart';
 import 'manual_preview_controls.dart';
 import 'camera_selection_row.dart';
 import 'reference_chooser.dart';
+import 'example_photos.dart';
 import 'reference_details.dart';
 import 'photo_effect_controls.dart';
 import 'review_comparison.dart';
@@ -708,7 +709,17 @@ class _CameraScreenState extends State<CameraScreen>
                               children: [
                                 Row(
                                   children: [
-                                    const Expanded(child: Text('Guidance')),
+                                    Expanded(
+                                      child: TextButton.icon(
+                                        key: const Key('examplePhotosButton'),
+                                        onPressed: () =>
+                                            cameraSheet(examplePhotos),
+                                        icon: const Icon(
+                                          Icons.photo_library_outlined,
+                                        ),
+                                        label: const Text('Example photos'),
+                                      ),
+                                    ),
                                     IconButton(
                                       tooltip: 'Close guidance',
                                       onPressed: () => setState(
@@ -727,6 +738,7 @@ class _CameraScreenState extends State<CameraScreen>
                                             ?.advice
                                             .instruction ??
                                         camera.advice.instruction,
+                                    key: const Key('guidanceInstruction'),
                                     style: const TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
@@ -1609,6 +1621,20 @@ class _CameraScreenState extends State<CameraScreen>
     if (mounted) setState(() => compare = true);
   }
 
+  Future<void> examplePhotos() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => SizedBox(
+      height: MediaQuery.sizeOf(ctx).height * .85,
+      child: ExamplePhotos(
+        catalog: camera.catalog,
+        initialKind: camera.catalogKind,
+        onExample: details,
+      ),
+    ),
+  );
+
   Future<void> chooser() async {
     camera.cancelSequence();
     final result = await showModalBottomSheet<Object>(
@@ -2253,7 +2279,7 @@ class _CameraScreenState extends State<CameraScreen>
       title: const Text('Dali Camera Help'),
       content: const SingleChildScrollView(
         child: Text(
-          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nUse the quick buttons beside the preview to turn each configured effect on or off. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Effects and the Dali Cam signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Pinch or double-tap to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Photo location is optional under Photos. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
+          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nUse the quick buttons beside the preview to turn each configured effect on or off. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Effects and the Dali Cam signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Pinch or double-tap to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Photo location is optional under Photos. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
         ),
       ),
       actions: [

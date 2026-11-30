@@ -14,6 +14,8 @@ import 'package:dali_camera/review_comparison.dart';
 import 'package:dali_camera/manual_preview_controls.dart';
 import 'package:dali_camera/review_treatment_controls.dart';
 import 'package:dali_camera/live_guidance.dart';
+import 'package:dali_camera/example_photos.dart';
+import 'package:dali_camera/reference_details.dart';
 import 'package:dali_camera/landscape_instruments.dart';
 import 'package:dali_camera/distance_swipe.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -986,6 +988,59 @@ void main() {
       buildSignature: '',
     ),
   );
+
+  for (final size in [const Size(390, 844), const Size(844, 390)]) {
+    testWidgets('Coach examples open with Guides off at $size and large text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final camera = CameraController(host: FakeHost(), register: false);
+      await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
+      await tester.pumpAndSettle();
+      expect(camera.guidesEnabled, isFalse);
+      await tester.tap(find.byKey(const Key('coachingToggle')));
+      await tester.pumpAndSettle();
+      expect(camera.guidanceDetailsVisible, isFalse);
+      expect(
+        find.byKey(const Key('examplePhotosButton')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('examplePhotosButton')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExamplePhotos), findsOneWidget);
+      for (final kind in ['pose', 'landscape', 'food']) {
+        final chip = find.byKey(Key('exampleCategory_$kind'));
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        final entry = camera.catalog.entries.firstWhere((e) => e.kind == kind);
+        final photo = find.byKey(Key('examplePhoto_${entry.id}'));
+        expect(photo.hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(of: photo, matching: find.byType(Image)),
+          findsOneWidget,
+        );
+        await tester.tap(photo);
+        await tester.pumpAndSettle();
+        expect(find.byType(ReferenceDetails), findsOneWidget);
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Close example photos'));
+      await tester.pumpAndSettle();
+      expect(camera.guidesEnabled, isFalse);
+      expect(camera.guidance.entry, isNull);
+      expect(camera.canCapture, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      camera.dispose();
+    });
+  }
 
   testWidgets('Header and lower controls expose primary camera actions', (
     tester,

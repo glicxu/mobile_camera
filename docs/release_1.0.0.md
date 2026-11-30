@@ -320,3 +320,16 @@ identity and icon so development builds can coexist with production installs.
   and shutter/native preview remain ready after closing Settings.
 - Rebuild normal `lib/main.dart` and install local build 16 after the test;
   TestFlight release remains 1.0.1 (13).
+
+## Coach example gallery — 1.0.1 (17)
+
+- Adds a direct Example photos button at the top of the guidance panel. It opens
+  a large thumbnail gallery with Portrait, Landscape and Food categories;
+  tapping a thumbnail opens the full example with angle/lighting details.
+- Browsing no longer requires the separate Guides toggle or expanding the
+  small Examples and details area. Browsing alone does not change the chosen
+  live guide. Existing inline guides remain available. Help describes the path.
+- 105 Flutter tests passed; analyzer reports no issues. Regression coverage opens
+  all three categories with Guides off, views full examples and returns to a
+  ready shutter, in portrait and landscape with doubled text size. The capture
+  overlay test still verifies that tapping guidance does not change metering.

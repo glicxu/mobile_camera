@@ -71,7 +71,7 @@ void main() {
       expect(tester.getCenter(shutter), portraitShutter);
       expect(camera.canCapture, isTrue);
       expect(camera.focusX, isNull);
-      await tester.tap(find.text('Guidance'));
+      await tester.tap(find.byKey(const Key('guidanceInstruction')));
       await tester.pumpAndSettle();
       expect(
         camera.focusX,
