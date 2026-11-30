@@ -373,6 +373,100 @@ struct PhotoLibrary: Hashable {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct ShootingModeRequest: Hashable {
+  var configurationId: String
+  var requestId: String
+  var focusStrategy: String
+  var capturePriority: String
+  var focusX: Double? = nil
+  var focusY: Double? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> ShootingModeRequest? {
+    let configurationId = pigeonVar_list[0] as! String
+    let requestId = pigeonVar_list[1] as! String
+    let focusStrategy = pigeonVar_list[2] as! String
+    let capturePriority = pigeonVar_list[3] as! String
+    let focusX: Double? = nilOrValue(pigeonVar_list[4])
+    let focusY: Double? = nilOrValue(pigeonVar_list[5])
+
+    return ShootingModeRequest(
+      configurationId: configurationId,
+      requestId: requestId,
+      focusStrategy: focusStrategy,
+      capturePriority: capturePriority,
+      focusX: focusX,
+      focusY: focusY
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      configurationId,
+      requestId,
+      focusStrategy,
+      capturePriority,
+      focusX,
+      focusY,
+    ]
+  }
+  static func == (lhs: ShootingModeRequest, rhs: ShootingModeRequest) -> Bool {
+    return deepEqualsCameraApi(lhs.toList(), rhs.toList())  }
+  func hash(into hasher: inout Hasher) {
+    deepHashCameraApi(value: toList(), hasher: &hasher)
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct ShootingModeResult: Hashable {
+  var configurationId: String
+  var requestId: String
+  var requestedFocusStrategy: String
+  var appliedFocusStrategy: String
+  var requestedCapturePriority: String
+  var appliedCapturePriority: String
+  var fallbackReason: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> ShootingModeResult? {
+    let configurationId = pigeonVar_list[0] as! String
+    let requestId = pigeonVar_list[1] as! String
+    let requestedFocusStrategy = pigeonVar_list[2] as! String
+    let appliedFocusStrategy = pigeonVar_list[3] as! String
+    let requestedCapturePriority = pigeonVar_list[4] as! String
+    let appliedCapturePriority = pigeonVar_list[5] as! String
+    let fallbackReason: String? = nilOrValue(pigeonVar_list[6])
+
+    return ShootingModeResult(
+      configurationId: configurationId,
+      requestId: requestId,
+      requestedFocusStrategy: requestedFocusStrategy,
+      appliedFocusStrategy: appliedFocusStrategy,
+      requestedCapturePriority: requestedCapturePriority,
+      appliedCapturePriority: appliedCapturePriority,
+      fallbackReason: fallbackReason
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      configurationId,
+      requestId,
+      requestedFocusStrategy,
+      appliedFocusStrategy,
+      requestedCapturePriority,
+      appliedCapturePriority,
+      fallbackReason,
+    ]
+  }
+  static func == (lhs: ShootingModeResult, rhs: ShootingModeResult) -> Bool {
+    return deepEqualsCameraApi(lhs.toList(), rhs.toList())  }
+  func hash(into hasher: inout Hasher) {
+    deepHashCameraApi(value: toList(), hasher: &hasher)
+  }
+}
+
 private class CameraApiPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -386,6 +480,10 @@ private class CameraApiPigeonCodecReader: FlutterStandardReader {
       return LibraryPhoto.fromList(self.readValue() as! [Any?])
     case 133:
       return PhotoLibrary.fromList(self.readValue() as! [Any?])
+    case 134:
+      return ShootingModeRequest.fromList(self.readValue() as! [Any?])
+    case 135:
+      return ShootingModeResult.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -408,6 +506,12 @@ private class CameraApiPigeonCodecWriter: FlutterStandardWriter {
       super.writeValue(value.toList())
     } else if let value = value as? PhotoLibrary {
       super.writeByte(133)
+      super.writeValue(value.toList())
+    } else if let value = value as? ShootingModeRequest {
+      super.writeByte(134)
+      super.writeValue(value.toList())
+    } else if let value = value as? ShootingModeResult {
+      super.writeByte(135)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -465,6 +569,7 @@ protocol CameraHostApi {
   func setZoom(configurationId: String, zoom: Double, completion: @escaping (Result<CameraSnapshot, Error>) -> Void)
   func meter(configurationId: String, x: Double, y: Double, focusOnly: Bool, completion: @escaping (Result<CameraSnapshot, Error>) -> Void)
   func setManualExposure(configurationId: String, seconds: Double?, iso: Double?, resetFocus: Bool, completion: @escaping (Result<CameraSnapshot, Error>) -> Void)
+  func applyShootingMode(request: ShootingModeRequest, completion: @escaping (Result<ShootingModeResult, Error>) -> Void)
   func openSettings() throws
   func setVoiceEnabled(enabled: Bool, completion: @escaping (Result<Bool, Error>) -> Void)
   func setDepthPreview(configurationId: String, level: Int64, subjectRect: String?) throws
@@ -1042,6 +1147,23 @@ class CameraHostApiSetup {
       }
     } else {
       setManualExposureChannel.setMessageHandler(nil)
+    }
+    let applyShootingModeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dali_camera_platform.CameraHostApi.applyShootingMode\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      applyShootingModeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! ShootingModeRequest
+        api.applyShootingMode(request: requestArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      applyShootingModeChannel.setMessageHandler(nil)
     }
     let openSettingsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dali_camera_platform.CameraHostApi.openSettings\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

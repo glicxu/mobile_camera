@@ -11,6 +11,7 @@ export 'src/catalog.dart';
 export 'src/native_frame.dart';
 export 'src/photo_style.dart';
 export 'src/situations.dart';
+export 'src/shooting_mode_recipe.dart';
 export 'src/landscape_coaching.dart';
 
 export 'src/pose_measurements.dart';

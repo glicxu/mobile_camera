@@ -47,6 +47,75 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       shootingMode == PhotographicSituation.auto
       ? situationClassifier.recommendation
       : shootingMode;
+  ShootingModeRecipe get activeShootingRecipe =>
+      shootingModeRecipe(activeSituation);
+  bool _modeDefaultsApplied = false;
+  bool get modeDefaultsApplied => _modeDefaultsApplied;
+  ShootingSettingSource filterSource = ShootingSettingSource.modeDefault;
+  ShootingSettingSource beautifierSource = ShootingSettingSource.userOverride;
+  ShootingSettingSource depthSource = ShootingSettingSource.modeDefault;
+  ShootingSettingSource focusSource = ShootingSettingSource.modeDefault;
+  ShootingModeResult? nativeShootingModeResult;
+  String? nativeShootingModeError;
+  int _shootingModeRequestGeneration = 0;
+  String? _nativeShootingModeRequestKey;
+
+  String get shootingModeLabel => shootingMode == PhotographicSituation.auto
+      ? 'Auto: ${activeSituation.title}'
+      : activeSituation.title;
+
+  String get effectiveFilterSummary {
+    if (!filterEnabled) return 'Filter off';
+    if (filterMode == 'auto') {
+      return '${activeShootingRecipe.filterTitle} filter';
+    }
+    if (customFilter == 'custom') return 'Custom filter';
+    final data = catalog.data['filters'][customFilter];
+    return '${data?['title'] ?? customFilter} filter';
+  }
+
+  String get effectiveBeautifierSummary {
+    if (!beautifierEnabled || captureTreatment == 'original') {
+      return 'Beauty off';
+    }
+    final settings = captureTreatments[captureTreatment];
+    return '${settings?['preset'] ?? 'Custom'} beauty';
+  }
+
+  String get effectiveFocusSummary {
+    if (focusSource == ShootingSettingSource.userOverride) {
+      return 'Focus override';
+    }
+    if (!_modeDefaultsApplied) return 'Focus unchanged';
+    final result = nativeShootingModeResult;
+    if (result == null) return 'Applying focus';
+    if (result.appliedFocusStrategy ==
+        activeShootingRecipe.focusStrategy.name) {
+      return activeShootingRecipe.focusStrategy.summary;
+    }
+    return 'Standard focus';
+  }
+
+  String get effectiveCapturePrioritySummary {
+    if (!_modeDefaultsApplied) return 'Camera unchanged';
+    final applied = nativeShootingModeResult?.appliedCapturePriority;
+    return switch (applied) {
+      'motion' => 'Motion-priority auto exposure',
+      'portrait' => 'Portrait-quality capture',
+      'detail' => 'Detail-quality capture',
+      'standard' => 'Standard auto exposure',
+      _ => 'Applying camera settings',
+    };
+  }
+
+  String get effectiveShootingModeSummary => [
+    coachingEnabled ? activeShootingRecipe.coachingSummary : 'Coaching off',
+    effectiveFilterSummary,
+    effectiveBeautifierSummary,
+    effectiveDepth > 0 ? 'Blur $effectiveDepth' : 'Blur off',
+    if (_modeDefaultsApplied) effectiveFocusSummary,
+    if (_modeDefaultsApplied) effectiveCapturePrioritySummary,
+  ].join(' · ');
   // Compatibility for existing capture tests and stored filter selection.
   bool get landscape => activeSituation == PhotographicSituation.landscape;
   set landscape(bool value) => setSituation(
@@ -62,10 +131,14 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   void setSituation(PhotographicSituation value) {
     if (shootingMode == value) return;
     shootingMode = value;
+    nativeShootingModeResult = null;
+    nativeShootingModeError = null;
+    _nativeShootingModeRequestKey = null;
     subjectMotionTracker.reset();
     landscapeInstruments.reset();
     landscapeCreativeCoach.reset();
     choose(null);
+    _refreshAppliedModeDefaults();
     if (lastFrame != null) analysis(jsonEncode(lastFrame));
   }
 
@@ -93,16 +166,23 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   void useFilterMode(String mode) {
+    filterSource = mode == 'auto'
+        ? ShootingSettingSource.modeDefault
+        : ShootingSettingSource.userOverride;
     filter = mode == 'custom' ? customFilter : mode;
   }
 
   void configureFilterMode(String mode) {
     if (mode != 'auto' && mode != 'custom') return;
+    filterSource = mode == 'auto'
+        ? ShootingSettingSource.modeDefault
+        : ShootingSettingSource.userOverride;
     filterMode = mode;
     if (filterEnabled) useFilterMode(mode);
   }
 
   void setCustomFilter(String value) {
+    filterSource = ShootingSettingSource.userOverride;
     customFilter = value;
     filterMode = 'custom';
     if (filterEnabled) filter = value;
@@ -110,6 +190,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   void toggleFilter() {
     if (filterEnabled) {
+      filterSource = ShootingSettingSource.userOverride;
       filter = 'off';
     } else {
       useFilterMode(filterMode);
@@ -118,6 +199,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Future<void> selectFilterAuto() async {
+    filterSource = ShootingSettingSource.modeDefault;
     filterMode = 'auto';
     filter = 'auto';
     await persistSettings();
@@ -126,6 +208,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   Future<void> selectFilterPreset(String preset) async {
     final filters = catalog.data['filters'] as Map;
     if (!filters.containsKey(preset)) return;
+    filterSource = ShootingSettingSource.userOverride;
     customFilter = preset;
     filterMode = 'custom';
     filter = preset;
@@ -133,6 +216,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Future<void> selectFilterCustom() async {
+    filterSource = ShootingSettingSource.userOverride;
     if (customFilter != 'custom' || customStyle.isEmpty) {
       final seed = configuredStyle;
       customStyle = {
@@ -146,6 +230,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Future<void> selectFilterOff() async {
+    filterSource = ShootingSettingSource.userOverride;
     filter = 'off';
     await persistSettings();
   }
@@ -214,6 +299,28 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       'beautifierSelection': beautifier,
       'beautifierMode': beautifierMode,
       'beautifierPreset': captureTreatments[captureTreatment]?['preset'],
+      'shootingRecipe': {
+        'situation': activeShootingRecipe.situation.name,
+        'summary': effectiveShootingModeSummary,
+        'modeDefaultsApplied': modeDefaultsApplied,
+        'filterSource': filterSource.name,
+        'beautifierSource': beautifierSource.name,
+        'depthSource': depthSource.name,
+        'focusSource': focusSource.name,
+        'nativeResult': nativeShootingModeResult == null
+            ? null
+            : {
+                'requestedFocus':
+                    nativeShootingModeResult!.requestedFocusStrategy,
+                'appliedFocus': nativeShootingModeResult!.appliedFocusStrategy,
+                'requestedCapturePriority':
+                    nativeShootingModeResult!.requestedCapturePriority,
+                'appliedCapturePriority':
+                    nativeShootingModeResult!.appliedCapturePriority,
+                'fallback': nativeShootingModeResult!.fallbackReason,
+              },
+        'nativeError': nativeShootingModeError,
+      },
       'captureRecipe': jsonDecode(_pendingCaptureRecipe!),
       // The renderer sets this only after the capture's processing succeeds.
       'captureEffectsApplied': false,
@@ -297,17 +404,26 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   void configureBeautifierMode(String mode) {
     if (mode != 'auto' && mode != 'custom') return;
+    beautifierSource = mode == 'auto'
+        ? ShootingSettingSource.modeDefault
+        : ShootingSettingSource.userOverride;
     beautifierMode = mode;
     if (beautifierEnabled) beautifier = mode;
   }
 
   void toggleBeautifier() {
+    beautifierSource = beautifierEnabled
+        ? ShootingSettingSource.userOverride
+        : beautifierMode == 'auto'
+        ? ShootingSettingSource.modeDefault
+        : ShootingSettingSource.userOverride;
     beautifier = beautifierEnabled ? 'off' : beautifierMode;
     persistSettings();
   }
 
   String customBeautifier = 'portrait';
   int depthLevel = 0;
+  bool _modeDepthActive = false;
   Timer? _focusIndicator;
   bool _depthFocusIsAutomatic = false;
   String selectedTreatment = 'original';
@@ -346,12 +462,14 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       beautifierEnabled ? configuredBeautifierTreatment : 'original';
 
   Future<void> selectBeautifierAuto() async {
+    beautifierSource = ShootingSettingSource.modeDefault;
     beautifierMode = 'auto';
     beautifier = 'auto';
     await persistSettings();
   }
 
   Future<void> selectBeautifierOff() async {
+    beautifierSource = ShootingSettingSource.userOverride;
     beautifier = 'off';
     await persistSettings();
   }
@@ -363,30 +481,190 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   Future<void> selectBeautifierPreset(String treatment, String preset) async {
     if (!['portrait', 'landscape'].contains(treatment)) return;
-    final settings = captureTreatments[treatment]!;
     final supported = treatment == 'portrait'
         ? const ['Natural', 'Polished', 'Glam', 'Max', 'Custom']
         : const ['Natural', 'Vivid', 'Dramatic', 'Custom'];
     if (!supported.contains(preset)) return;
-    settings['preset'] = preset;
-    if (preset != 'Custom') {
-      settings['strength'] = preset == 'Natural'
-          ? 2
-          : (preset == 'Polished' || preset == 'Vivid')
-          ? 3
-          : preset == 'Glam'
-          ? 5
-          : 4;
-      settings['flags'] = treatment == 'portrait'
-          ? <String, bool>{
-              'eyeEnlargement': preset == 'Polished' || preset == 'Max',
-              'lipPlumping': preset == 'Max',
-            }
-          : <String, bool>{'sky': preset != 'Natural'};
-    }
+    _configureCaptureBeautifierPreset(treatment, preset);
+    beautifierSource = ShootingSettingSource.userOverride;
     customBeautifier = treatment;
     beautifierMode = 'custom';
     beautifier = 'custom';
+    await persistSettings();
+  }
+
+  void _configureCaptureBeautifierPreset(String treatment, String preset) {
+    final settings = captureTreatments[treatment]!;
+    settings['preset'] = preset;
+    if (preset == 'Custom') return;
+    settings['strength'] = preset == 'Natural'
+        ? 2
+        : (preset == 'Polished' || preset == 'Vivid')
+        ? 3
+        : preset == 'Glam'
+        ? 5
+        : 4;
+    settings['flags'] = treatment == 'portrait'
+        ? <String, bool>{
+            'eyeEnlargement': preset == 'Polished' || preset == 'Max',
+            'lipPlumping': preset == 'Max',
+          }
+        : <String, bool>{'sky': preset != 'Natural'};
+  }
+
+  void _refreshAppliedModeDefaults() {
+    if (!_modeDefaultsApplied) return;
+    final recipe = activeShootingRecipe;
+    if (filterSource == ShootingSettingSource.modeDefault) {
+      filterMode = 'auto';
+      filter = 'auto';
+    }
+    if (beautifierSource == ShootingSettingSource.modeDefault) {
+      final treatment = recipe.beautifierTreatment;
+      final preset = recipe.beautifierPreset;
+      beautifierMode = 'auto';
+      if (treatment != null && preset != null) {
+        _configureCaptureBeautifierPreset(treatment, preset);
+        beautifier = 'auto';
+      } else {
+        beautifier = 'off';
+      }
+    }
+    if (depthSource == ShootingSettingSource.modeDefault) {
+      depthLevel = recipe.blurLevel;
+      _modeDepthActive = true;
+      if (focusSource == ShootingSettingSource.modeDefault) {
+        focusX = null;
+        focusY = null;
+        _depthFocusIsAutomatic = depthLevel > 0;
+        if (_depthFocusIsAutomatic) _setAutomaticDepthFocus();
+      }
+    }
+    unawaited(_applyNativeShootingMode());
+    unawaited(updateDepthPreview());
+    notifyListeners();
+  }
+
+  ({double x, double y})? _nativeModeFocusPoint(
+    ShootingFocusStrategy strategy,
+  ) {
+    final frame = lastFrame;
+    if (frame == null) return null;
+    Iterable<Map> boxes(String key) =>
+        (frame[key] as List? ?? const []).whereType<Map>();
+    num area(Map box) =>
+        (box['width'] as num? ?? 0) * (box['height'] as num? ?? 0);
+    Map? largest(Iterable<Map> values) => values.fold<Map?>(
+      null,
+      (selected, value) =>
+          selected == null || area(value) > area(selected) ? value : selected,
+    );
+    Map? box;
+    if (strategy == ShootingFocusStrategy.group) {
+      final faces = boxes('faces').toList();
+      if (faces.isNotEmpty) {
+        final left = faces
+            .map((value) => (value['x'] as num).toDouble())
+            .reduce(math.min);
+        final top = faces
+            .map((value) => (value['y'] as num).toDouble())
+            .reduce(math.min);
+        final right = faces
+            .map(
+              (value) =>
+                  (value['x'] as num).toDouble() +
+                  (value['width'] as num).toDouble(),
+            )
+            .reduce(math.max);
+        final bottom = faces
+            .map(
+              (value) =>
+                  (value['y'] as num).toDouble() +
+                  (value['height'] as num).toDouble(),
+            )
+            .reduce(math.max);
+        return (x: (left + right) / 2, y: (top + bottom) / 2);
+      }
+    } else if (strategy == ShootingFocusStrategy.face) {
+      box = largest(boxes('faces'));
+    } else if (strategy == ShootingFocusStrategy.subject) {
+      box = largest(boxes('people'));
+      box ??= frame['salientObject'] as Map?;
+    } else if (strategy == ShootingFocusStrategy.near) {
+      box = frame['salientObject'] as Map?;
+      box ??= largest(boxes('people'));
+      box ??= largest(boxes('faces'));
+      if (box == null) return (x: .5, y: .5);
+    }
+    if (box == null) return null;
+    return (
+      x: ((box['x'] as num).toDouble() + (box['width'] as num).toDouble() / 2)
+          .clamp(0.0, 1.0),
+      y: ((box['y'] as num).toDouble() + (box['height'] as num).toDouble() / 2)
+          .clamp(0.0, 1.0),
+    );
+  }
+
+  Future<void> _applyNativeShootingMode() async {
+    final current = snapshot;
+    if (!_modeDefaultsApplied ||
+        current == null ||
+        focusSource == ShootingSettingSource.userOverride) {
+      return;
+    }
+    final recipe = activeShootingRecipe;
+    final point = _nativeModeFocusPoint(recipe.focusStrategy);
+    final key = [
+      current.configurationId,
+      recipe.situation.name,
+      recipe.focusStrategy.name,
+      point == null ? 'none' : 'target',
+    ].join(':');
+    if (_nativeShootingModeRequestKey == key) return;
+    _nativeShootingModeRequestKey = key;
+    final generation = ++_shootingModeRequestGeneration;
+    final requestId = '${current.configurationId}:$generation';
+    nativeShootingModeError = null;
+    try {
+      final result = await host.applyShootingMode(
+        ShootingModeRequest(
+          configurationId: current.configurationId,
+          requestId: requestId,
+          focusStrategy: recipe.focusStrategy.name,
+          capturePriority: recipe.capturePriority.name,
+          focusX: point?.x,
+          focusY: point?.y,
+        ),
+      );
+      if (_disposed ||
+          generation != _shootingModeRequestGeneration ||
+          snapshot?.configurationId != result.configurationId ||
+          focusSource == ShootingSettingSource.userOverride) {
+        return;
+      }
+      nativeShootingModeResult = result;
+    } catch (error) {
+      if (generation != _shootingModeRequestGeneration) return;
+      nativeShootingModeError = '$error';
+      nativeShootingModeResult = null;
+    }
+    notifyListeners();
+  }
+
+  Future<void> useModeDefaults() async {
+    await _control(
+      (current) =>
+          host.setManualExposure(current.configurationId, null, null, true),
+    );
+    filterSource = ShootingSettingSource.modeDefault;
+    beautifierSource = ShootingSettingSource.modeDefault;
+    depthSource = ShootingSettingSource.modeDefault;
+    focusSource = ShootingSettingSource.modeDefault;
+    nativeShootingModeResult = null;
+    nativeShootingModeError = null;
+    _nativeShootingModeRequestKey = null;
+    _modeDefaultsApplied = true;
+    _refreshAppliedModeDefaults();
     await persistSettings();
   }
 
@@ -514,9 +792,10 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         await _release(first);
         return true;
       }
-      await _releaseVariant();
-      await _releaseStandaloneOriginal();
-      await _clearLibraryPhotos();
+      if (!await _prepareReviewReplacement(token)) {
+        await _release(first);
+        return true;
+      }
       libraryPhotos.addAll(page.photos);
       _libraryCache[0] = first;
       _libraryHasMore = true;
@@ -741,6 +1020,24 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     }
   }
 
+  Future<bool> _prepareReviewReplacement(
+    int token, {
+    bool clearImports = false,
+  }) async {
+    bool current() => !_disposed && reviewing && token == _reviewLoad;
+    // Back can invalidate this load during any native cleanup call. Check
+    // between calls so an old load cannot clear a newer review's photos.
+    if (!current()) return false;
+    await _releaseVariant();
+    if (!current()) return false;
+    await _releaseStandaloneOriginal();
+    if (!current()) return false;
+    await _clearLibraryPhotos();
+    if (!current()) return false;
+    if (clearImports) await _clearImportedPhotos();
+    return current();
+  }
+
   PhotoStyle get style => filter == 'custom'
       ? PhotoStyle(customStyle)
       : PhotoStyle.preset(catalog, filter, activeSituation.name);
@@ -792,7 +1089,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     notifyListeners();
   }
 
-  int get effectiveDepth => manualWorkspace ? depthLevel : 0;
+  int get effectiveDepth =>
+      manualWorkspace || _modeDepthActive ? depthLevel : 0;
   bool linkedISO = false;
   double linkedExposureProduct = 100 / 125;
   double linkedEV = 0;
@@ -864,10 +1162,14 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     notifyListeners();
     try {
       snapshot = await host.start(front);
+      nativeShootingModeResult = null;
+      nativeShootingModeError = null;
+      _nativeShootingModeRequestKey = null;
       manualWorkspace = false;
       focusX = null;
       focusY = null;
       _depthFocusIsAutomatic = false;
+      _refreshAppliedModeDefaults();
       aspectRatio = snapshot!.aspectRatio;
       if (foreground && !reviewing) {
         await refreshPhotoLocation(
@@ -1409,10 +1711,12 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         }
         return;
       }
-      await _releaseVariant();
-      await _releaseStandaloneOriginal();
-      await _clearLibraryPhotos();
-      if (!imported) await _clearImportedPhotos();
+      if (!await _prepareReviewReplacement(token, clearImports: !imported)) {
+        if (display != photo && !_savedCaptures.containsValue(display)) {
+          await _release(display);
+        }
+        return;
+      }
       _historyReviewId = photo.id;
       original = display;
       selected = display;
@@ -1783,6 +2087,9 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       if (savedFilter == 'off') {
         filterMode = savedFilterMode == 'custom' ? 'custom' : 'auto';
       }
+      filterSource = filterEnabled && filterMode == 'auto'
+          ? ShootingSettingSource.modeDefault
+          : ShootingSettingSource.userOverride;
       final storedCustomFilter = prefs.getString('customFilter');
       final savedCustomFilter = storedCustomFilter == 'blueSky'
           ? 'natural'
@@ -1803,6 +2110,9 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       if (beautifier == 'off') {
         beautifierMode = savedBeautifierMode == 'custom' ? 'custom' : 'auto';
       }
+      beautifierSource = beautifierEnabled && beautifierMode == 'auto'
+          ? ShootingSettingSource.modeDefault
+          : ShootingSettingSource.userOverride;
       customBeautifier = prefs.getString('customBeautifier') ?? 'portrait';
       if (!captureTreatments.containsKey(customBeautifier)) {
         customBeautifier = 'portrait';
@@ -2071,6 +2381,11 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     }
     focusX = x.clamp(0, 1);
     focusY = y.clamp(0, 1);
+    focusSource = ShootingSettingSource.userOverride;
+    _shootingModeRequestGeneration++;
+    _nativeShootingModeRequestKey = null;
+    nativeShootingModeResult = null;
+    nativeShootingModeError = null;
     if (effectiveDepth > 0) _depthFocusIsAutomatic = false;
     _focusIndicator?.cancel();
     if (!manualWorkspace) {
@@ -2145,6 +2460,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Future<void> setDepth(int value) async {
+    depthSource = ShootingSettingSource.userOverride;
     depthLevel = value.clamp(0, 5);
     if (depthLevel > 0 && (focusX == null || focusY == null)) {
       _depthFocusIsAutomatic = true;
@@ -2190,9 +2506,20 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       linkedEV = 0;
       manualWorkspace = stayInManual;
       if (!stayInManual) {
+        depthSource = ShootingSettingSource.modeDefault;
+        focusSource = ShootingSettingSource.modeDefault;
         focusX = null;
         focusY = null;
-        _depthFocusIsAutomatic = false;
+        if (_modeDefaultsApplied) {
+          depthLevel = activeShootingRecipe.blurLevel;
+          _modeDepthActive = true;
+          _depthFocusIsAutomatic = depthLevel > 0;
+          if (_depthFocusIsAutomatic) _setAutomaticDepthFocus();
+        } else {
+          _modeDepthActive = false;
+          depthLevel = 0;
+          _depthFocusIsAutomatic = false;
+        }
       }
     }
     await updateDepthPreview();
@@ -2236,6 +2563,15 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         message = null;
       }
       lastFrame = data;
+      if (_modeDefaultsApplied &&
+          focusSource == ShootingSettingSource.modeDefault &&
+          (nativeShootingModeResult == null ||
+              nativeShootingModeResult!.fallbackReason?.startsWith(
+                    'Waiting for a detected subject',
+                  ) ==
+                  true)) {
+        unawaited(_applyNativeShootingMode());
+      }
       if (effectiveDepth > 0 && _depthFocusIsAutomatic) {
         _setAutomaticDepthFocus();
       }
@@ -2257,6 +2593,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           engine.reset();
           landscapeInstruments.reset();
           landscapeCreativeCoach.reset();
+          _refreshAppliedModeDefaults();
         }
       }
       if (!coachingEnabled) {

@@ -14,6 +14,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.DocumentsContract
 import android.speech.*
+import android.util.Range
 import android.util.Size
 import android.view.View
 import android.view.OrientationEventListener
@@ -83,6 +84,7 @@ class DaliCameraPlatformPlugin : FlutterPlugin, ActivityAware, CameraHostApi,
     @Volatile private var meteredISO = 100.0
     @Volatile private var meteredSeconds = 1.0 / 125.0
     @Volatile private var meteredAperture: Double? = null
+    @Volatile private var standardAeFpsRange: Range<Int>? = null
     private var pendingStart: ((Result<CameraSnapshot>) -> Unit)? = null
     private var pendingPicker: ((Result<PhotoHandle?>) -> Unit)? = null
     private var pendingBatchPicker: ((Result<PhotoImport>) -> Unit)? = null
@@ -192,6 +194,7 @@ class DaliCameraPlatformPlugin : FlutterPlugin, ActivityAware, CameraHostApi,
                 val rotation = previewView?.display?.rotation ?: android.view.Surface.ROTATION_0
                 displayRotation = rotation
                 focusDistance = null; lockedState = false; manualExposure = false
+                standardAeFpsRange = null
                 val previewBuilder = Preview.Builder().setTargetAspectRatio(AspectRatio.RATIO_4_3).setTargetRotation(rotation)
                 Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
                     override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
@@ -199,6 +202,9 @@ class DaliCameraPlatformPlugin : FlutterPlugin, ActivityAware, CameraHostApi,
                         result.get(CaptureResult.SENSOR_SENSITIVITY)?.let { meteredISO = it.toDouble() }
                         result.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { meteredSeconds = it / 1e9 }
                         meteredAperture = result.get(CaptureResult.LENS_APERTURE)?.toDouble()
+                        if (standardAeFpsRange == null) {
+                            standardAeFpsRange = result.get(CaptureResult.CONTROL_AE_TARGET_FPS_RANGE)
+                        }
                     }
                 })
                 val preview = previewBuilder.build()
@@ -1014,6 +1020,128 @@ class DaliCameraPlatformPlugin : FlutterPlugin, ActivityAware, CameraHostApi,
                         val reset = cam.cameraControl.setExposureCompensationIndex(0)
                         reset.addListener({ try { reset.get(); check(config == configurationId && active); callback(Result.success(snapshot())) } catch (e: Exception) { callback(Result.failure(e)) } }, ContextCompat.getMainExecutor(context))
                     } else callback(Result.success(snapshot()))
+                } catch (e: Exception) { callback(Result.failure(e)) }
+            }, ContextCompat.getMainExecutor(context))
+        } catch (e: Exception) { callback(Result.failure(e)) }
+    }
+    override fun applyShootingMode(request: ShootingModeRequest, callback: (Result<ShootingModeResult>) -> Unit) {
+        try {
+            check(config == request.configurationId && active) { "Camera changed; shooting mode was not applied" }
+            val cam = camera ?: error("Camera unavailable")
+            val fallbacks = mutableListOf<String>()
+            var appliedFocus = "standard"
+            val camera2Info = Camera2CameraInfo.from(cam.cameraInfo)
+            val options = CaptureRequestOptions.Builder()
+            var focusAction: FocusMeteringAction? = null
+            if (request.focusStrategy in setOf("face", "group", "subject", "near")) {
+                val x = request.focusX
+                val y = request.focusY
+                val view = previewView
+                if (x != null && y != null && x.isFinite() && y.isFinite() && view != null) {
+                    val point = view.meteringPointFactory.createPoint(
+                        x.coerceIn(0.0, 1.0).toFloat() * view.width,
+                        y.coerceIn(0.0, 1.0).toFloat() * view.height
+                    )
+                    val builder = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                    if (request.focusStrategy != "subject") builder.disableAutoCancel()
+                    val action = builder.build()
+                    if (cam.cameraInfo.isFocusMeteringSupported(action)) {
+                        appliedFocus = request.focusStrategy
+                        focusAction = action
+                    } else {
+                        fallbacks.add("Subject focus is unavailable")
+                    }
+                } else {
+                    fallbacks.add("Waiting for a detected subject")
+                }
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            } else if (request.focusStrategy == "distant") {
+                val afModes = camera2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+                val minimumFocusDistance = camera2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
+                if (afModes?.contains(CaptureRequest.CONTROL_AF_MODE_OFF) == true && minimumFocusDistance != null) {
+                    options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                        .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, 0f)
+                    appliedFocus = "distant"
+                } else {
+                    options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    fallbacks.add("Distant focus is unavailable; using standard focus")
+                }
+            } else {
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                if (request.focusStrategy != "standard") {
+                    fallbacks.add("${request.focusStrategy.replaceFirstChar { it.uppercase() }} focus is unavailable; using standard focus")
+                }
+            }
+
+            var appliedCapture = "standard"
+            standardAeFpsRange?.let {
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it)
+            }
+            val noiseModes = camera2Info.getCameraCharacteristic(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
+            val edgeModes = camera2Info.getCameraCharacteristic(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
+            when (request.capturePriority) {
+                "portrait", "detail" -> {
+                    if (noiseModes?.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY) == true &&
+                        edgeModes?.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY) == true) {
+                        options.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+                            .setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+                        appliedCapture = request.capturePriority
+                    } else {
+                        fallbacks.add("${request.capturePriority.replaceFirstChar { it.uppercase() }} capture priority is unavailable; using standard processing")
+                    }
+                }
+                "motion" -> {
+                    val ranges = camera2Info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                    val motionRange = ranges?.filter { it.lower >= 30 && it.upper >= 60 }
+                        ?.maxWithOrNull(compareBy<Range<Int>> { it.lower }.thenBy { it.upper })
+                    val lowLight = meteredSeconds > 1.0 / 30.0 || meteredISO > 800
+                    if (motionRange != null && !lowLight) {
+                        options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, motionRange)
+                        if (noiseModes?.contains(CaptureRequest.NOISE_REDUCTION_MODE_FAST) == true) {
+                            options.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+                        }
+                        if (edgeModes?.contains(CaptureRequest.EDGE_MODE_FAST) == true) {
+                            options.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+                        }
+                        appliedCapture = "motion"
+                    } else {
+                        fallbacks.add(if (lowLight)
+                            "Motion priority is unavailable in low light; using standard auto exposure"
+                        else "Motion-priority auto exposure is unavailable on this camera")
+                    }
+                }
+            }
+            val optionsFuture = Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(options.build())
+            fun finish() {
+                check(config == request.configurationId && active) { "Camera changed" }
+                callback(Result.success(ShootingModeResult(
+                    request.configurationId,
+                    request.requestId,
+                    request.focusStrategy,
+                    appliedFocus,
+                    request.capturePriority,
+                    appliedCapture,
+                    fallbacks.takeIf { it.isNotEmpty() }?.joinToString("; ")
+                )))
+            }
+            optionsFuture.addListener({
+                try {
+                    optionsFuture.get()
+                    val action = focusAction
+                    if (action == null && appliedFocus == "distant") {
+                        finish()
+                    } else {
+                        val focusFuture = if (action != null) {
+                            cam.cameraControl.startFocusAndMetering(action)
+                        } else {
+                            cam.cameraControl.cancelFocusAndMetering()
+                        }
+                        focusFuture.addListener({
+                            try { focusFuture.get(); finish() }
+                            catch (e: Exception) { callback(Result.failure(e)) }
+                        }, ContextCompat.getMainExecutor(context))
+                    }
                 } catch (e: Exception) { callback(Result.failure(e)) }
             }, ContextCompat.getMainExecutor(context))
         } catch (e: Exception) { callback(Result.failure(e)) }

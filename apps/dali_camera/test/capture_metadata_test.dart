@@ -32,6 +32,12 @@ void main() {
       expect(debug['captureRecipe']['treatment'], 'portrait');
       expect(debug['captureRecipe']['strength'], 5);
       expect(debug['captureRecipe']['filter'], everyElement(0));
+      expect(debug['shootingRecipe']['situation'], 'personScene');
+      expect(
+        debug['shootingRecipe']['beautifierSource'],
+        ShootingSettingSource.userOverride.name,
+      );
+      expect(debug['shootingRecipe']['summary'], contains('Glam beauty'));
       camera.advice = const Advice(
         type: 'ready',
         recipient: 'Camera',

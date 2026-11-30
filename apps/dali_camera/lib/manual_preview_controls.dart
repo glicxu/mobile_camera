@@ -115,7 +115,7 @@ class _ManualPreviewControlsState extends State<ManualPreviewControls> {
     final icon = switch (tool) {
       ManualTool.focus => Icons.center_focus_strong,
       ManualTool.depth => Icons.camera,
-      ManualTool.exposure => Icons.timer_outlined,
+      ManualTool.exposure => Icons.exposure,
     };
     return railButton(
       title,
@@ -226,72 +226,32 @@ class _ManualPreviewControlsState extends State<ManualPreviewControls> {
       );
     }
     final state = camera.snapshot;
-    final manualAvailable =
-        state?.minimumISO != null &&
-        state?.maximumISO != null &&
-        state!.maximumISO! > state.minimumISO! &&
-        state.minimumShutter != null &&
-        state.maximumShutter != null &&
-        state.maximumShutter! > state.minimumShutter!;
-    final fixed = state?.manualExposure == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text('Exposure', style: TextStyle(fontWeight: FontWeight.bold)),
-        if (!manualAvailable)
-          const Text('Unavailable on this lens')
-        else ...[
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Exposure time · Auto'),
-            value: !fixed,
-            key: const Key('manualShutterAuto'),
-            onChanged: camera.controlBusy
-                ? null
-                : (auto) => auto
-                      ? camera.returnAuto(stayInManual: true)
-                      : camera.enableManualExposure(),
-          ),
-          if (fixed) ...[
-            exposureSlider(
-              'Tv',
-              'previewShutterSlider',
-              state.currentShutter ?? 1 / 125,
-              state.minimumShutter!,
-              state.maximumShutter!,
-              camera.changeShutter,
-              shutterLabel,
-            ),
-            exposureSlider(
-              'ISO',
-              'previewISOSlider',
-              state.currentISO ?? 100,
-              state.minimumISO!,
-              state.maximumISO!,
-              camera.changeISO,
-              (value) => '${value.round()}',
-            ),
-          ],
-        ],
         if (state != null && state.maximumEV > state.minimumEV) ...[
-          const Divider(),
+          const SizedBox(height: 8),
+          const Text('Shutter speed and ISO stay Auto.'),
+          const SizedBox(height: 8),
           Text(
-            'Under / over exposure · ${(fixed ? camera.linkedEV : state.currentEV).toStringAsFixed(1)} EV',
+            'Exposure compensation · ${state.currentEV.toStringAsFixed(1)} EV',
           ),
           Slider(
             key: const Key('proExposureAdjustment'),
             min: math.max(-2, state.minimumEV),
             max: math.min(2, state.maximumEV),
-            value: (fixed ? camera.linkedEV : state.currentEV).clamp(
+            value: state.currentEV.clamp(
               math.max(-2, state.minimumEV),
               math.min(2, state.maximumEV),
             ),
             divisions: 40,
+            label: '${state.currentEV.toStringAsFixed(1)} EV',
+            semanticFormatterCallback: (value) =>
+                '${value.toStringAsFixed(1)} EV',
             onChanged: camera.controlBusy
                 ? null
-                : (value) => fixed
-                      ? camera.changeLinkedEV(value)
-                      : camera.controls(value, state.locked),
+                : (value) => camera.controls(value, false),
           ),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -300,13 +260,9 @@ class _ManualPreviewControlsState extends State<ManualPreviewControls> {
               const Text('Under'),
               TextButton(
                 key: const Key('resetExposureAdjustment'),
-                onPressed:
-                    camera.controlBusy ||
-                        (fixed ? camera.linkedEV : state.currentEV).abs() < .01
+                onPressed: camera.controlBusy || state.currentEV.abs() < .01
                     ? null
-                    : () => fixed
-                          ? camera.changeLinkedEV(0)
-                          : camera.controls(0, state.locked),
+                    : () => camera.controls(0, false),
                 child: const Text('Reset to 0'),
               ),
               const Text('Over'),
@@ -315,47 +271,9 @@ class _ManualPreviewControlsState extends State<ManualPreviewControls> {
           const Text(
             'The camera preview changes live while you drag. No Apply step is needed.',
           ),
-        ],
-      ],
-    );
-  }
-
-  Widget exposureSlider(
-    String title,
-    String key,
-    double value,
-    double minimum,
-    double maximum,
-    ValueChanged<double> onChanged,
-    String Function(double) label,
-  ) {
-    final low = math.log(minimum) / math.ln2,
-        high = math.log(maximum) / math.ln2;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$title ${label(value)}'),
-        Slider(
-          key: Key(key),
-          min: low,
-          max: high,
-          value: (math.log(value.clamp(minimum, maximum)) / math.ln2).clamp(
-            low,
-            high,
-          ),
-          divisions: math.max(
-            1,
-            ((high - low) * (title == 'Tv' ? 3 : 10)).round(),
-          ),
-          onChanged: camera.controlBusy
-              ? null
-              : (stop) => onChanged(math.pow(2, stop).toDouble()),
-        ),
+        ] else
+          const Text('Exposure compensation is unavailable on this lens.'),
       ],
     );
   }
 }
-
-String shutterLabel(double seconds) => seconds < 1
-    ? '1/${(1 / seconds).round()}s'
-    : '${seconds.toStringAsFixed(1)}s';

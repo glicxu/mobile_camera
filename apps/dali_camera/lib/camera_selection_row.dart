@@ -12,33 +12,112 @@ class SituationMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final situation = camera.shootingMode.title;
-    return PopupMenuButton<PhotographicSituation>(
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final modeItemHeight = (68 * textScale).clamp(68, 112).toDouble();
+    final defaultsItemHeight = (60 * textScale).clamp(60, 100).toDouble();
+    return PopupMenuButton<Object>(
       key: const Key('situationMenu'),
-      tooltip: 'Situation: $situation',
+      tooltip:
+          'Situation: ${camera.shootingModeLabel}. ${camera.effectiveShootingModeSummary}',
       padding: EdgeInsets.zero,
-      enabled: !camera.busy,
-      onSelected: camera.setSituation,
-      itemBuilder: (_) => [
+      enabled: !camera.busy && !camera.controlBusy,
+      onSelected: (selection) async {
+        if (selection case final PhotographicSituation mode) {
+          camera.setSituation(mode);
+        } else if (selection == 'modeDefaults') {
+          await camera.useModeDefaults();
+        }
+        if (!context.mounted) return;
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.clearSnackBars();
+        messenger?.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text(
+              '${camera.shootingModeLabel}\n${camera.effectiveShootingModeSummary}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        );
+      },
+      itemBuilder: (_) => <PopupMenuEntry<Object>>[
         for (final mode in PhotographicSituation.values)
-          PopupMenuItem(
+          PopupMenuItem<Object>(
             key: Key('situationOption_${mode.name}'),
             value: mode,
-            height: 56,
-            child: Tooltip(
-              message: mode.title,
-              child: Semantics(
-                label: mode.title,
-                selected: camera.shootingMode == mode,
-                child: Center(
-                  child: _SituationIcon(
-                    icon: _situationIcon(mode),
-                    selected: camera.shootingMode == mode,
-                  ),
+            height: modeItemHeight,
+            child: Semantics(
+              label: camera.shootingMode == mode
+                  ? '${mode.title}. ${camera.effectiveShootingModeSummary}'
+                  : '${mode.title}. Recommended: ${shootingModeRecipe(mode).recommendationSummary}',
+              selected: camera.shootingMode == mode,
+              excludeSemantics: true,
+              child: SizedBox(
+                width: 290,
+                child: Row(
+                  children: [
+                    _SituationIcon(
+                      icon: _situationIcon(mode),
+                      selected: camera.shootingMode == mode,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            mode.title,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            camera.shootingMode == mode
+                                ? camera.effectiveShootingModeSummary
+                                : mode == PhotographicSituation.auto
+                                ? 'Detects the scene and selects its recipe'
+                                : 'Recommends ${shootingModeRecipe(mode).recommendationSummary}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
+        const PopupMenuDivider(),
+        PopupMenuItem<Object>(
+          key: const Key('useModeDefaults'),
+          value: 'modeDefaults',
+          height: defaultsItemHeight,
+          child: const Row(
+            children: [
+              Icon(Icons.restart_alt),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Use mode defaults',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      'Clear overrides and apply this shooting recipe',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
       child: UprightCaptureControl(
         child: _SituationIcon(

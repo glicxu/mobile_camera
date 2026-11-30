@@ -53,6 +53,7 @@ class FakeHost extends CameraHostApi {
   bool? lastShutterSound;
   double zoomValue = 1;
   final List<double> requestedZooms = [];
+  final List<ShootingModeRequest> shootingModeRequests = [];
   int starts = 0;
   int stops = 0;
   final List<String> savedIds = [];
@@ -134,6 +135,33 @@ class FakeHost extends CameraHostApi {
   ) async {
     lastFocusOnly = focusOnly;
     return start(false);
+  }
+
+  @override
+  Future<ShootingModeResult> applyShootingMode(
+    ShootingModeRequest request,
+  ) async {
+    shootingModeRequests.add(request);
+    final targetRequired = const {
+      'face',
+      'group',
+      'subject',
+      'near',
+    }.contains(request.focusStrategy);
+    final hasTarget = request.focusX != null && request.focusY != null;
+    return ShootingModeResult(
+      configurationId: request.configurationId,
+      requestId: request.requestId,
+      requestedFocusStrategy: request.focusStrategy,
+      appliedFocusStrategy: targetRequired && !hasTarget
+          ? 'standard'
+          : request.focusStrategy,
+      requestedCapturePriority: request.capturePriority,
+      appliedCapturePriority: request.capturePriority,
+      fallbackReason: targetRequired && !hasTarget
+          ? 'Waiting for a detected subject'
+          : null,
+    );
   }
 
   @override
@@ -327,6 +355,9 @@ class DelayedEffectsHost extends FakeHost {
 }
 
 class ManualHost extends FakeHost {
+  double lastEV = 0;
+  bool? lastExposureLocked;
+
   @override
   Future<CameraSnapshot> start(bool front) async => (await super.start(front))
     ..minimumISO = 20
@@ -347,6 +378,19 @@ class ManualHost extends FakeHost {
       ..manualExposure = seconds != null
       ..currentISO = iso ?? 100
       ..currentShutter = seconds ?? 1 / 125;
+  }
+
+  @override
+  Future<CameraSnapshot> setControls(
+    String configurationId,
+    double ev,
+    bool locked,
+  ) async {
+    lastEV = ev;
+    lastExposureLocked = locked;
+    return (await start(false))
+      ..currentEV = ev
+      ..manualExposure = false;
   }
 }
 
@@ -1074,33 +1118,33 @@ void main() {
           .onPressed,
       isNull,
     );
-    await tester.ensureVisible(find.byKey(const Key('manualShutterAuto')));
+    expect(find.text('Shutter speed and ISO stay Auto.'), findsOneWidget);
+    expect(find.byKey(const Key('manualShutterAuto')), findsNothing);
+    expect(find.byKey(const Key('previewShutterSlider')), findsNothing);
+    expect(find.byKey(const Key('previewISOSlider')), findsNothing);
+    tester
+        .widget<Slider>(find.byKey(const Key('proExposureAdjustment')))
+        .onChanged!(1);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('manualShutterAuto')));
-    await tester.pumpAndSettle();
-    expect(camera.snapshot!.manualExposure, isTrue);
-    expect(find.byKey(const Key('previewShutterSlider')), findsOneWidget);
-    await camera.changeLinkedEV(1);
-    await tester.pumpAndSettle();
-    expect(camera.snapshot!.currentISO, 200);
+    expect(camera.snapshot!.manualExposure, isFalse);
+    expect(camera.snapshot!.currentEV, 1);
+    expect(host.lastEV, 1);
+    expect(host.lastExposureLocked, isFalse);
     await tester.ensureVisible(
       find.byKey(const Key('resetExposureAdjustment')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('resetExposureAdjustment')));
     await tester.pumpAndSettle();
-    expect(camera.linkedEV, 0);
-    expect(camera.snapshot!.currentISO, 100);
+    expect(camera.snapshot!.currentEV, 0);
+    expect(host.lastEV, 0);
+    expect(host.lastExposureLocked, isFalse);
     expect(
       tester
           .widget<TextButton>(find.byKey(const Key('resetExposureAdjustment')))
           .onPressed,
       isNull,
     );
-    await tester.ensureVisible(find.byKey(const Key('manualShutterAuto')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('manualShutterAuto')));
-    await tester.pumpAndSettle();
     expect(camera.focusX, .4);
     expect(host.lastResetFocus, isFalse);
     await tester.tap(find.byKey(const Key('returnToAutoFromPreview')));
@@ -1796,7 +1840,14 @@ void main() {
     await tester.pump();
     WidgetController.hitTestWarningShouldBeFatal = true;
     addTearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
-    expect(find.byTooltip('Situation: Auto'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            widget.message?.startsWith('Situation: Auto:') == true,
+      ),
+      findsOneWidget,
+    );
     expect(find.byTooltip('Filters: Off'), findsOneWidget);
     expect(find.byTooltip('Beautifier: Off'), findsOneWidget);
     expect(find.text('Effects'), findsNothing);
@@ -1837,7 +1888,8 @@ void main() {
 
     await tester.tap(find.byKey(const Key('situationMenu')));
     await tester.pumpAndSettle();
-    expect(find.text('Group'), findsNothing);
+    expect(find.text('Group'), findsOneWidget);
+    expect(find.text('Use mode defaults'), findsOneWidget);
     expect(
       tester
           .widget<Icon>(
@@ -1877,6 +1929,16 @@ void main() {
           .color,
       Colors.greenAccent.shade400,
     );
+    await tester.ensureVisible(find.byKey(const Key('useModeDefaults')));
+    await tester.tap(find.byKey(const Key('useModeDefaults')));
+    await tester.pumpAndSettle();
+    expect(camera.modeDefaultsApplied, isTrue);
+    expect(camera.filter, 'auto');
+    expect(camera.beautifier, 'auto');
+    expect(camera.captureTreatments['portrait']!['preset'], 'Natural');
+    await tester.tap(find.byKey(const Key('situationMenu')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('situationOption_food')));
     await tester.tap(find.byKey(const Key('situationOption_food')));
     await tester.pumpAndSettle();
     expect(camera.food, isTrue);
@@ -1892,6 +1954,8 @@ void main() {
     expect(camera.guidance.entry, isNull);
     expect(find.byKey(const Key('packageGuideCarousel')), findsNothing);
 
+    await camera.selectFilterOff();
+    await tester.pump();
     expect(camera.filterEnabled, isFalse);
     await tester.tap(find.byKey(const Key('filterToggle')));
     await tester.pumpAndSettle();
@@ -1979,6 +2043,164 @@ void main() {
     expect(camera.captureTreatments.containsKey('enhance'), isFalse);
     camera.dispose();
   });
+  test(
+    'Mode defaults apply recipes while later user overrides survive',
+    () async {
+      final host = ManualHost();
+      final camera = CameraController(host: host, register: false);
+      await camera.initialize();
+      camera.setSituation(PhotographicSituation.portrait);
+
+      expect(camera.modeDefaultsApplied, isFalse);
+      expect(camera.effectiveDepth, 0);
+      await camera.useModeDefaults();
+      expect(camera.filter, 'auto');
+      expect(camera.filterSource, ShootingSettingSource.modeDefault);
+      expect(camera.beautifier, 'auto');
+      expect(camera.captureTreatment, 'portrait');
+      expect(camera.captureTreatments['portrait']!['preset'], 'Polished');
+      expect(camera.effectiveDepth, 2);
+
+      await camera.meter(.7, .6);
+      await camera.controls(1, false);
+      await camera.selectFilterOff();
+      await camera.selectBeautifierOff();
+      await camera.setDepth(3);
+      camera.setSituation(PhotographicSituation.landscape);
+      expect(camera.snapshot!.currentEV, 1);
+      expect(camera.focusX, .7);
+      expect(camera.focusY, .6);
+      expect(camera.filter, 'off');
+      expect(camera.filterSource, ShootingSettingSource.userOverride);
+      expect(camera.beautifier, 'off');
+      expect(camera.beautifierSource, ShootingSettingSource.userOverride);
+      expect(camera.effectiveDepth, 3);
+      expect(camera.depthSource, ShootingSettingSource.userOverride);
+
+      await camera.useModeDefaults();
+      expect(camera.snapshot!.currentEV, 0);
+      expect(host.lastResetFocus, isTrue);
+      expect(camera.filter, 'auto');
+      expect(camera.beautifier, 'auto');
+      expect(camera.captureTreatment, 'landscape');
+      expect(camera.captureTreatments['landscape']!['preset'], 'Vivid');
+      expect(camera.effectiveDepth, 0);
+      expect(camera.depthSource, ShootingSettingSource.modeDefault);
+
+      camera.setSituation(PhotographicSituation.portrait);
+      expect(camera.effectiveDepth, 2);
+      await camera.setDepth(4);
+      await camera.returnAuto();
+      expect(camera.modeDefaultsApplied, isTrue);
+      expect(camera.effectiveDepth, 2);
+      expect(camera.depthSource, ShootingSettingSource.modeDefault);
+      camera.dispose();
+    },
+  );
+  test(
+    'Mode focus waits for a subject and a later tap stays authoritative',
+    () async {
+      final host = FakeHost();
+      final camera = CameraController(host: host, register: false);
+      await camera.initialize();
+      camera.setSituation(PhotographicSituation.portrait);
+      await camera.useModeDefaults();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(host.shootingModeRequests.last.focusStrategy, 'face');
+      expect(host.shootingModeRequests.last.focusX, isNull);
+      expect(camera.effectiveFocusSummary, 'Standard focus');
+
+      camera.analysis(
+        jsonEncode({
+          'schemaVersion': 1,
+          'configurationId': 'test',
+          'frameId': 'portrait-face',
+          'timestamp': 100000,
+          'imageWidth': 480,
+          'imageHeight': 640,
+          'displayRotationDegrees': 0,
+          'front': false,
+          'peopleStatus': 'valid',
+          'people': [],
+          'peopleScope': 'multiple',
+          'faceStatus': 'valid',
+          'faces': [
+            {
+              'x': .2,
+              'y': .3,
+              'width': .2,
+              'height': .2,
+              'confidence': .9,
+              'label': 'face',
+            },
+          ],
+          'poseStatus': 'unsupported',
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(camera.lastFrame, isNotNull, reason: camera.message);
+      expect(
+        host.shootingModeRequests,
+        hasLength(2),
+        reason:
+            '${camera.nativeShootingModeResult?.fallbackReason} / ${camera.nativeShootingModeError}',
+      );
+      expect(host.shootingModeRequests.last.focusX, closeTo(.3, .0001));
+      expect(host.shootingModeRequests.last.focusY, closeTo(.4, .0001));
+      expect(camera.effectiveFocusSummary, 'Face focus');
+
+      await camera.meter(.8, .7);
+      final requestsAfterTap = host.shootingModeRequests.length;
+      camera.setSituation(PhotographicSituation.landscape);
+      await Future<void>.delayed(Duration.zero);
+      expect(host.shootingModeRequests, hasLength(requestsAfterTap));
+      expect(camera.effectiveFocusSummary, 'Focus override');
+      camera.dispose();
+    },
+  );
+  test(
+    'Close-up focus defaults to the center and Action reports motion priority',
+    () async {
+      final host = FakeHost();
+      final camera = CameraController(host: host, register: false);
+      await camera.initialize();
+      camera.setSituation(PhotographicSituation.closeUp);
+      await camera.useModeDefaults();
+      camera.analysis(
+        jsonEncode({
+          'schemaVersion': 1,
+          'configurationId': 'test',
+          'frameId': 'close-up',
+          'timestamp': 100000,
+          'imageWidth': 480,
+          'imageHeight': 640,
+          'displayRotationDegrees': 0,
+          'front': false,
+          'peopleStatus': 'valid',
+          'people': [],
+          'peopleScope': 'multiple',
+          'faceStatus': 'valid',
+          'faces': [],
+          'poseStatus': 'unsupported',
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(host.shootingModeRequests.last.focusStrategy, 'near');
+      expect(host.shootingModeRequests.last.focusX, .5);
+      expect(host.shootingModeRequests.last.focusY, .5);
+      expect(camera.effectiveFocusSummary, 'Close focus');
+      expect(camera.effectiveCapturePrioritySummary, 'Detail-quality capture');
+
+      camera.setSituation(PhotographicSituation.action);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(host.shootingModeRequests.last.capturePriority, 'motion');
+      expect(
+        camera.effectiveCapturePrioritySummary,
+        'Motion-priority auto exposure',
+      );
+      camera.dispose();
+    },
+  );
   test(
     'Failed original save blocks capture and survives a controller recreation',
     () async {

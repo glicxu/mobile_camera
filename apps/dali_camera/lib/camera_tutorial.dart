@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 const tutorialSteps = [
   (
     'Choose your shot',
-    'Leave Situation on Auto for everyday photos, or choose Portrait, Landscape, Food, Group, Action, or Close-up when you want specific guidance.',
+    'Leave Situation on Auto for everyday photos, or choose Portrait, Landscape, Food, Group, Action, or Close-up for coordinated coaching, effects, focus, and capture behavior. Open Situation again to review what was applied or restore its defaults. Action favors a shorter automatic exposure in good light and safely returns to standard Auto in low light.',
     Icons.crop_free,
     [
       'Auto recognizes the scene',
-      'Choose a situation for specialized guidance',
+      'Each situation reports its applied shooting recipe',
     ],
   ),
   (

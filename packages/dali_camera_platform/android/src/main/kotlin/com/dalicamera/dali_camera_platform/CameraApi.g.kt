@@ -307,6 +307,95 @@ data class PhotoLibrary (
 
   override fun hashCode(): Int = toList().hashCode()
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ShootingModeRequest (
+  val configurationId: String,
+  val requestId: String,
+  val focusStrategy: String,
+  val capturePriority: String,
+  val focusX: Double? = null,
+  val focusY: Double? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ShootingModeRequest {
+      val configurationId = pigeonVar_list[0] as String
+      val requestId = pigeonVar_list[1] as String
+      val focusStrategy = pigeonVar_list[2] as String
+      val capturePriority = pigeonVar_list[3] as String
+      val focusX = pigeonVar_list[4] as Double?
+      val focusY = pigeonVar_list[5] as Double?
+      return ShootingModeRequest(configurationId, requestId, focusStrategy, capturePriority, focusX, focusY)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      configurationId,
+      requestId,
+      focusStrategy,
+      capturePriority,
+      focusX,
+      focusY,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is ShootingModeRequest) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return CameraApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ShootingModeResult (
+  val configurationId: String,
+  val requestId: String,
+  val requestedFocusStrategy: String,
+  val appliedFocusStrategy: String,
+  val requestedCapturePriority: String,
+  val appliedCapturePriority: String,
+  val fallbackReason: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ShootingModeResult {
+      val configurationId = pigeonVar_list[0] as String
+      val requestId = pigeonVar_list[1] as String
+      val requestedFocusStrategy = pigeonVar_list[2] as String
+      val appliedFocusStrategy = pigeonVar_list[3] as String
+      val requestedCapturePriority = pigeonVar_list[4] as String
+      val appliedCapturePriority = pigeonVar_list[5] as String
+      val fallbackReason = pigeonVar_list[6] as String?
+      return ShootingModeResult(configurationId, requestId, requestedFocusStrategy, appliedFocusStrategy, requestedCapturePriority, appliedCapturePriority, fallbackReason)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      configurationId,
+      requestId,
+      requestedFocusStrategy,
+      appliedFocusStrategy,
+      requestedCapturePriority,
+      appliedCapturePriority,
+      fallbackReason,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is ShootingModeResult) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return CameraApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
 private open class CameraApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -335,6 +424,16 @@ private open class CameraApiPigeonCodec : StandardMessageCodec() {
           PhotoLibrary.fromList(it)
         }
       }
+      134.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          ShootingModeRequest.fromList(it)
+        }
+      }
+      135.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          ShootingModeResult.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -358,6 +457,14 @@ private open class CameraApiPigeonCodec : StandardMessageCodec() {
       }
       is PhotoLibrary -> {
         stream.write(133)
+        writeValue(stream, value.toList())
+      }
+      is ShootingModeRequest -> {
+        stream.write(134)
+        writeValue(stream, value.toList())
+      }
+      is ShootingModeResult -> {
+        stream.write(135)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -401,6 +508,7 @@ interface CameraHostApi {
   fun setZoom(configurationId: String, zoom: Double, callback: (Result<CameraSnapshot>) -> Unit)
   fun meter(configurationId: String, x: Double, y: Double, focusOnly: Boolean, callback: (Result<CameraSnapshot>) -> Unit)
   fun setManualExposure(configurationId: String, seconds: Double?, iso: Double?, resetFocus: Boolean, callback: (Result<CameraSnapshot>) -> Unit)
+  fun applyShootingMode(request: ShootingModeRequest, callback: (Result<ShootingModeResult>) -> Unit)
   fun openSettings()
   fun setVoiceEnabled(enabled: Boolean, callback: (Result<Boolean>) -> Unit)
   fun setDepthPreview(configurationId: String, level: Long, subjectRect: String?)
@@ -1057,6 +1165,26 @@ interface CameraHostApi {
             val isoArg = args[2] as Double?
             val resetFocusArg = args[3] as Boolean
             api.setManualExposure(configurationIdArg, secondsArg, isoArg, resetFocusArg) { result: Result<CameraSnapshot> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(CameraApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(CameraApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.dali_camera_platform.CameraHostApi.applyShootingMode$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as ShootingModeRequest
+            api.applyShootingMode(requestArg) { result: Result<ShootingModeResult> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(CameraApiPigeonUtils.wrapError(error))

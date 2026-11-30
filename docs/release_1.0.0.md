@@ -97,3 +97,27 @@ identity and icon so development builds can coexist with production installs.
   guidance, and long-press quick selectors for Beautifier and Filters.
 - Archive: `/private/tmp/dali-camera-build10-20261022/DaliCam.xcarchive`.
 - Upload does not submit the app for App Review or publish a release.
+
+## Build 12 follow-up — November 1, 2026
+
+- Uploaded Dali Cam `1.0.0 (12)`, bundle `com.dalifin.camera`, to App Store
+  Connect app `6822162016`. Xcode reported `Upload succeeded` and
+  `EXPORT SUCCEEDED`. Apple's upload API reports `PROCESSING` with no errors
+  or warnings. Upload ID: `35e4ae39-72a8-4c76-bd3e-be84aa88fe30`.
+  TestFlight installation availability is not yet confirmed.
+- Cancels photo-review loads when Back is tapped during temporary-photo
+  cleanup. A cancelled library load can no longer reopen review, overwrite
+  the camera's selected photo, or clear a subsequently opened review.
+- Built from an isolated copy of `78ae514478348c6363f42799951ae5cca34c2d29`
+  with the review-return fix, three regression tests, and build number `12`.
+  Unfinished shooting-mode changes in the working tree are excluded.
+- Release checks: 63 app tests and 37 shared-core tests passed, app and core
+  analysis passed, and the signed iOS archive passed bundle and signature
+  verification. The physical iPhone was unavailable.
+- Existing baseline export-check drift remains: catalog content and all 106
+  assets match, but the recorded native-source hash is stale;
+  `ReferenceBeautifyEngine.swift` also differs from the native reference.
+  These files were preserved in this focused release.
+- Archive and validation logs:
+  `/var/folders/ds/5s2v6vn95ng33ckwn1x9f2880000gn/T/dali-camera-build12-20261101-7qo6qwfp/`.
+- Upload does not submit the app for App Review or publish a release.

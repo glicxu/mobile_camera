@@ -97,6 +97,42 @@ class PhotoLibrary {
   String status;
 }
 
+class ShootingModeRequest {
+  ShootingModeRequest({
+    required this.configurationId,
+    required this.requestId,
+    required this.focusStrategy,
+    required this.capturePriority,
+    this.focusX,
+    this.focusY,
+  });
+  String configurationId;
+  String requestId;
+  String focusStrategy;
+  String capturePriority;
+  double? focusX;
+  double? focusY;
+}
+
+class ShootingModeResult {
+  ShootingModeResult({
+    required this.configurationId,
+    required this.requestId,
+    required this.requestedFocusStrategy,
+    required this.appliedFocusStrategy,
+    required this.requestedCapturePriority,
+    required this.appliedCapturePriority,
+    this.fallbackReason,
+  });
+  String configurationId;
+  String requestId;
+  String requestedFocusStrategy;
+  String appliedFocusStrategy;
+  String requestedCapturePriority;
+  String appliedCapturePriority;
+  String? fallbackReason;
+}
+
 @HostApi()
 abstract class CameraHostApi {
   @async
@@ -184,6 +220,8 @@ abstract class CameraHostApi {
     double? iso,
     bool resetFocus,
   );
+  @async
+  ShootingModeResult applyShootingMode(ShootingModeRequest request);
   void openSettings();
   @async
   bool setVoiceEnabled(bool enabled);

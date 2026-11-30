@@ -45,6 +45,9 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
     private var capturing = false
     private var depthPreviewLevel = 0
     private var depthPreviewFocus = CGPoint(x: 0.5, y: 0.5)
+    private var standardVideoMinFrameDuration: CMTime?
+    private var standardVideoMaxFrameDuration: CMTime?
+    private var shootingCapturePriority = "standard"
     private var presenter: UIViewController? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow }?.rootViewController
     }
@@ -138,8 +141,12 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
                 }
                 let input = try AVCaptureDeviceInput(device: device)
                 self.session.addInput(input); self.session.addOutput(self.photoOutput)
+                self.photoOutput.maxPhotoQualityPrioritization = .quality
                 self.zoomScale = self.standardWideZoomScale(for: device)
                 try device.lockForConfiguration()
+                self.standardVideoMinFrameDuration = device.activeVideoMinFrameDuration
+                self.standardVideoMaxFrameDuration = device.activeVideoMaxFrameDuration
+                self.shootingCapturePriority = "standard"
                 device.videoZoomFactor = self.zoomScale.clamped(
                     device.minAvailableVideoZoomFactor,
                     device.maxAvailableVideoZoomFactor
@@ -189,6 +196,11 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
             capturing = true; captureCompletion = completion
             queue.async {
                 let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+                settings.photoQualityPrioritization = switch self.shootingCapturePriority {
+                case "motion": .speed
+                case "portrait", "detail": .quality
+                default: .balanced
+                }
                 if #available(iOS 18.0, *), !shutterSound, self.photoOutput.isShutterSoundSuppressionSupported {
                     settings.isShutterSoundSuppressionEnabled = true
                 }
@@ -723,6 +735,94 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
                         }
                     }
                 }
+            } catch { DispatchQueue.main.async { completion(.failure(error)) } }
+        }
+    }
+    func applyShootingMode(request: ShootingModeRequest, completion: @escaping (Result<ShootingModeResult, Error>) -> Void) {
+        let normalizedPoint: CGPoint? = {
+            guard let x = request.focusX, let y = request.focusY,
+                  x.isFinite, y.isFinite, let layer = preview?.layer else { return nil }
+            return layer.captureDevicePointConverted(fromLayerPoint: CGPoint(
+                x: min(1, max(0, x)) * layer.bounds.width,
+                y: min(1, max(0, y)) * layer.bounds.height
+            ))
+        }()
+        queue.async {
+            do {
+                guard self.active, request.configurationId == self.configuration, let device = self.device else {
+                    throw self.failure("Camera changed; shooting mode was not applied")
+                }
+                var appliedFocus = "standard"
+                var fallbacks: [String] = []
+                try device.lockForConfiguration(); defer { device.unlockForConfiguration() }
+                switch request.focusStrategy {
+                case "face", "group", "subject", "near":
+                    if let point = normalizedPoint, device.isFocusPointOfInterestSupported,
+                       device.isFocusModeSupported(request.focusStrategy == "near" ? .autoFocus : .continuousAutoFocus) {
+                        device.focusPointOfInterest = point
+                        device.focusMode = request.focusStrategy == "near" ? .autoFocus : .continuousAutoFocus
+                        appliedFocus = request.focusStrategy
+                    } else {
+                        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+                        fallbacks.append(normalizedPoint == nil ? "Waiting for a detected subject" : "Subject focus is unavailable")
+                    }
+                case "distant":
+                    if device.isLockingFocusWithCustomLensPositionSupported,
+                       device.isFocusModeSupported(.locked) {
+                        device.setFocusModeLocked(lensPosition: 0, completionHandler: nil)
+                        appliedFocus = "distant"
+                    } else {
+                        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+                        fallbacks.append("Distant focus is unavailable; using standard focus")
+                    }
+                case "standard":
+                    if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+                default:
+                    if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+                    fallbacks.append("\(request.focusStrategy.capitalized) focus is unavailable; using standard focus")
+                }
+                if request.capturePriority != "motion" {
+                    if let maximum = self.standardVideoMaxFrameDuration {
+                        device.activeVideoMaxFrameDuration = maximum
+                    }
+                    if let minimum = self.standardVideoMinFrameDuration {
+                        device.activeVideoMinFrameDuration = minimum
+                    }
+                }
+                var appliedCapture = request.capturePriority
+                if request.capturePriority == "motion" {
+                    let ranges = device.activeFormat.videoSupportedFrameRateRanges
+                    let maximumRate = ranges.map(\.maxFrameRate).max() ?? 0
+                    let targetRate = min(120, maximumRate)
+                    let lowLight = CMTimeGetSeconds(device.exposureDuration) > 1.0 / 30.0 || device.iso > 800
+                    if targetRate >= 60, !lowLight {
+                        let duration = CMTime(value: 1, timescale: CMTimeScale(targetRate.rounded()))
+                        device.activeVideoMinFrameDuration = duration
+                        device.activeVideoMaxFrameDuration = duration
+                    } else {
+                        if let maximum = self.standardVideoMaxFrameDuration {
+                            device.activeVideoMaxFrameDuration = maximum
+                        }
+                        if let minimum = self.standardVideoMinFrameDuration {
+                            device.activeVideoMinFrameDuration = minimum
+                        }
+                        appliedCapture = "standard"
+                        fallbacks.append(lowLight
+                            ? "Motion priority is unavailable in low light; using standard auto exposure"
+                            : "Motion-priority auto exposure is unavailable on this camera")
+                    }
+                }
+                self.shootingCapturePriority = appliedCapture
+                let result = ShootingModeResult(
+                    configurationId: self.configuration,
+                    requestId: request.requestId,
+                    requestedFocusStrategy: request.focusStrategy,
+                    appliedFocusStrategy: appliedFocus,
+                    requestedCapturePriority: request.capturePriority,
+                    appliedCapturePriority: appliedCapture,
+                    fallbackReason: fallbacks.isEmpty ? nil : fallbacks.joined(separator: "; ")
+                )
+                DispatchQueue.main.async { completion(.success(result)) }
             } catch { DispatchQueue.main.async { completion(.failure(error)) } }
         }
     }

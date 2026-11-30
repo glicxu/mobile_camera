@@ -1,4 +1,5 @@
 import 'catalog.dart';
+import 'shooting_mode_recipe.dart';
 
 /// Shared color transform used for preview swatches and native review exports.
 /// Spatial softness/detail are applied by each native renderer separately.
@@ -51,15 +52,7 @@ class PhotoStyle {
   factory PhotoStyle.preset(SharedCatalog catalog, String name, String kind) {
     if (name == 'off') return const PhotoStyle({});
     final resolved = name == 'auto'
-        ? kind == 'food'
-              ? 'fresh'
-              : kind == 'landscape'
-              ? 'natural'
-              : kind == 'action'
-              ? 'vivid'
-              : kind == 'closeUp'
-              ? 'bright'
-              : 'natural'
+        ? shootingModeRecipeForName(kind).filterPreset
         : name;
     final data = catalog.data['filters'][resolved]['settings'] as Map;
     return PhotoStyle(data.cast<String, int>());

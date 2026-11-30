@@ -19,7 +19,110 @@ class DelayedReviewHost extends FakeHost {
       delayFull ? pending.future : super.loadLibraryPhoto(id);
 }
 
+class DelayedCleanupHost extends FakeHost {
+  final cleanupStarted = Completer<void>();
+  final finishCleanup = Completer<void>();
+
+  @override
+  Future<void> releasePhoto(PhotoHandle photo) async {
+    if (photo.id == 'old-review') {
+      if (!cleanupStarted.isCompleted) cleanupStarted.complete();
+      await finishCleanup.future;
+    }
+    await super.releasePhoto(photo);
+  }
+}
+
 void main() {
+  for (final fromHistory in [false, true]) {
+    test(
+      'Leaving ${fromHistory ? 'history' : 'library'} during cleanup cancels the pending review',
+      () async {
+        final host = DelayedCleanupHost()
+          ..libraryResult = PhotoLibrary(
+            status: 'authorized',
+            photos: [LibraryPhoto(id: 'one', title: 'One')],
+          );
+        final camera = CameraController(host: host, register: false);
+        await camera.initialize();
+        final saved = PhotoHandle(
+          path: 'saved.jpg',
+          id: 'saved',
+          unsaved: false,
+        );
+        camera.history.add(saved);
+        camera.original = PhotoHandle(
+          path: 'old.jpg',
+          id: 'old-review',
+          unsaved: false,
+        );
+        camera.selected = camera.original;
+        final opening = fromHistory
+            ? camera.openHistory(saved)
+            : camera.openPhotoLibrary();
+        await host.cleanupStarted.future;
+
+        await camera.returnToCamera();
+        expect(camera.reviewing, isFalse);
+        expect(camera.canCapture, isTrue);
+        final returnedPhoto = camera.original;
+        host.finishCleanup.complete();
+        await opening;
+
+        expect(camera.reviewing, isFalse);
+        expect(camera.reviewLoading, isFalse);
+        expect(camera.original, same(returnedPhoto));
+        expect(camera.libraryPhotos, isEmpty);
+        expect(
+          host.releasedIds,
+          contains(fromHistory ? 'copy-library-original' : 'copy-one'),
+        );
+        expect(host.starts, 1);
+        expect(host.stops, 0);
+        camera.dispose();
+      },
+    );
+  }
+
+  test('Cancelled cleanup cannot clear a newly opened review', () async {
+    final host = DelayedCleanupHost()
+      ..libraryResult = PhotoLibrary(
+        status: 'authorized',
+        photos: [LibraryPhoto(id: 'one', title: 'One')],
+      );
+    final camera = CameraController(host: host, register: false);
+    await camera.initialize();
+    camera.original = PhotoHandle(
+      path: 'old.jpg',
+      id: 'old-review',
+      unsaved: false,
+    );
+    camera.selected = camera.original;
+    final opening = camera.openPhotoLibrary();
+    await host.cleanupStarted.future;
+    await camera.returnToCamera();
+    camera.original = null;
+    camera.selected = null;
+    host.libraryResult = PhotoLibrary(
+      status: 'authorized',
+      photos: [LibraryPhoto(id: 'two', title: 'Two')],
+    );
+    await camera.openPhotoLibrary();
+    final newPhoto = camera.original;
+
+    host.finishCleanup.complete();
+    await opening;
+
+    expect(camera.reviewing, isTrue);
+    expect(camera.reviewLoading, isFalse);
+    expect(camera.original, same(newPhoto));
+    expect(camera.reviewAssetId, 'two');
+    expect(camera.libraryPhotos.single.id, 'two');
+    expect(host.releasedIds, contains('copy-one'));
+    expect(host.releasedIds, isNot(contains('copy-two')));
+    camera.dispose();
+  });
+
   test(
     'Leaving a pending preview prevents a late result reopening review',
     () async {
