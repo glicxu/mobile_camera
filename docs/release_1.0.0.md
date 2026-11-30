@@ -438,3 +438,47 @@ identity and icon so development builds can coexist with production installs.
   with no errors or warnings. Upload processing is pending; internal availability
   has not yet been confirmed. Export compliance, test notes and public beta
   update metadata will be finalized once the processed build is accessible.
+
+## Production App Review draft — 1.0.1 (20), November 30, 2026
+
+- Apple completed processing build 20. Confirmed VALID, no non-exempt encryption,
+  English What to Test saved, and IN_BETA_TESTING. Verified the existing automatic
+  `cam testing` group includes build 20. Refreshed public beta update metadata to
+  internal `1.0.1 (20)`; the external beta remains `1.0.0 (11)`.
+- Created the iOS `1.0.1` production version and selected build 20. Release type
+  is MANUAL, so an eventual approval will not automatically publish the update.
+  Version ID: `26523d17-d9b5-40a8-8be9-766aaf5cc54a`.
+- Saved the updated English description and What's New. Description covers the
+  direct example gallery, double-tap full screen and free local watermark
+  activation. Removed the older marketing claim of manual exposure control;
+  the wording now describes focus/depth/exposure controls and exposure
+  compensation. Keywords, support and marketing links remain established values.
+- Preserved review contact information and no-demo-account requirement. Replaced
+  review notes with exact steps for capture/save, full-screen review, examples
+  with Guides off, free watermark activation, updates and editing. Notes explain
+  on-device processing, optional microphone/location permissions, no login or
+  payment, and physical-device capture requirements.
+- All inherited media are COMPLETE with no errors: four iPhone screenshots,
+  one iPad screenshot, and the 30-second iPhone app preview. Existing age rating
+  is 4+, with no advertising, public UGC/chat or unrestricted web browsing.
+  The public privacy-policy and support URLs return HTTP 200. The current store
+  label states Data Not Collected; photo content and location stay on device,
+  and production update checks use Apple's public listing. No live IAP records
+  exist for this app. No store pricing or privacy declarations were changed.
+- Created draft review submission `f839e6ba-3577-493a-bcbc-107c75da38c5` and added
+  the production version successfully. Both version and submission item are
+  READY_FOR_REVIEW. Final read-back confirms submittedDate is null: the
+  submission has NOT been sent to Apple. The live production app remains 1.0.0.
+- The final remaining action is Submit for Review on the prepared draft.
+
+### What's New saved to the production draft
+
+- Double-tap photos to enter full screen and double-tap again to restore the
+  controls. Pinch-to-zoom remains available.
+- Open Guide > Example photos for Portrait, Landscape, and Food thumbnails,
+  even with Guides off.
+- Enable watermark features for free: remove the visible signature from new
+  photos, create hidden watermarks, and use an offline photographer profile.
+- Check for updates from Settings.
+- Improved capture recovery, shutter readiness, and returns from photo review
+  to the camera.
