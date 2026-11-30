@@ -10,6 +10,7 @@ import 'package:dali_camera_platform/dali_camera_platform.dart';
 import 'package:flutter/foundation.dart';
 
 import 'watermark_identity.dart';
+import 'photo_storage.dart';
 import 'watermark_entitlement.dart';
 
 class CameraController extends ChangeNotifier implements CameraEvents {
@@ -508,13 +509,16 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       : switch (photoLocationStatus) {
           'permissionDenied' =>
             'Location permission is needed. Photos still work without it.',
-          'servicesDisabled' => 'Device location services are off. Photos will save without location.',
-          'ready' => 'Adds your capture location to new photos, including shared copies.',
+          'servicesDisabled' =>
+            'Device location services are off. Photos will save without location.',
+          'ready' =>
+            'Adds your capture location to new photos, including shared copies.',
           'approximate' =>
             'Adds the approximate location allowed by your device.',
           'unavailable' =>
             'Location is unavailable. Photos will save without it.',
-          _ => 'Adds location when a recent fix is available. Photos do not wait for GPS.',
+          _ =>
+            'Adds location when a recent fix is available. Photos do not wait for GPS.',
         };
 
   Future<void> setPhotoLocationEnabled(bool enabled) async {
@@ -1291,10 +1295,12 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         original = history.firstOrNull;
         selected = _savedCaptures[original?.id] ?? original;
       }
-      await host.reconcilePrivatePhotos([
-        ...history.map((photo) => photo.path),
-        ..._savedCaptures.values.map((photo) => photo.path),
-      ]);
+      if (_privatePhotoHistoryRestored) {
+        await host.reconcilePrivatePhotos([
+          ...history.map((photo) => photo.path),
+          ..._savedCaptures.values.map((photo) => photo.path),
+        ]);
+      }
     } catch (e) {
       message = 'Recovery needs attention: $e';
     }
@@ -2216,7 +2222,10 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     }
   }
 
+  bool _privatePhotoHistoryRestored = true;
+
   Future<void> _loadPreferences() async {
+    _privatePhotoHistoryRestored = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       watermarkRemoved = prefs.getBool('watermarkRemoved') ?? false;
@@ -2342,13 +2351,26 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         (k, v) => MapEntry(k as String, (v as num).toInt()),
       );
       customStyle['blueSky'] = 0;
+      final photoDirectory = Platform.isIOS
+          ? await const MethodChannel(
+              'dali/photo-storage',
+            ).invokeMethod<String>('directory')
+          : null;
       for (final data
           in jsonDecode(prefs.getString('history') ?? '[]') as List) {
-        if (File(data['path'] as String).existsSync()) {
+        final restoredPath = restorePrivatePhotoPath(
+          data['path'] as String,
+          photoDirectory,
+        );
+        if (File(restoredPath).existsSync()) {
           if (data['saved'] case final Map saved) {
-            if (File(saved['path'] as String).existsSync()) {
+            final savedPath = restorePrivatePhotoPath(
+              saved['path'] as String,
+              photoDirectory,
+            );
+            if (File(savedPath).existsSync()) {
               _savedCaptures[data['id'] as String] = PhotoHandle(
-                path: saved['path'] as String,
+                path: savedPath,
                 id: saved['id'] as String,
                 unsaved: false,
                 mimeType: saved['mimeType'] as String?,
@@ -2357,7 +2379,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           }
           history.add(
             PhotoHandle(
-              path: data['path'] as String,
+              path: restoredPath,
               id: data['id'] as String,
               unsaved: data['unsaved'] == true,
               mimeType: data['mimeType'] as String?,
@@ -2365,6 +2387,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           );
         }
       }
+      _privatePhotoHistoryRestored = true;
       await host.setVoicePhrase(voicePhrase);
     } catch (e) {
       message = 'Saved settings could not be restored: $e';

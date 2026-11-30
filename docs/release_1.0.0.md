@@ -203,3 +203,43 @@ identity and icon so development builds can coexist with production installs.
 - Saved the URL in the default Play listing. Feature graphic and video carry
   AI asset labels; icon and actual app screenshots remain unlabeled.
 - The production release remains ready to send for review, without submission.
+
+
+## 1.0.1 (13) regression — November 29, 2026
+
+- Bumped the patch version because Apple has closed the approved `1.0.0`
+  pre-release train to new submissions. Bundle: `com.dalifin.camera`.
+- Fixed retained-photo recovery after an iOS data-container move. New recovery
+  records use filenames; legacy recovery and history paths resolve under the
+  current private-photo directory. Cleanup is skipped when history restoration
+  fails. Verified the original recovery record on the physical phone without
+  deleting its 51 retained photo files; a local backup was taken first.
+- Keep the display awake while the native camera is active, and restore normal
+  idle behavior when it stops.
+- Reconciled the catalog source hash and generated native models. The existing
+  Flutter foreground-mask/depth-blur implementation is now also the native
+  authoring source, preserving the shipped Flutter rendering behavior.
+- Passed 82 Flutter tests, 40 shared-core tests, 54 native Swift tests, and
+  analysis. Catalog export verifies all 106 assets; native-processing exports
+  match. Swift/Dart comparisons pass for 9 baseline fixtures, 24 situation
+  transitions, 150 rich-coaching fixtures, 16 pose fixtures, and 76 posture
+  sequences.
+- Physical iPhone 13 Pro, profile mode: all five regression groups pass
+  (shooting modes, metadata, review return, native rendering/recovery, and
+  camera controls/capture/export/burst). Review return preserves the native
+  preview and attachment count through three cycles, returning in about 150 ms.
+- Sustained preview passed 600 seconds with 595 fresh one-second analysis
+  samples and the shutter ready throughout. The follow-up functional run
+  passed capture, saving, review edits, and burst release. The fixture now
+  enables Guides before expecting its carousel and counts burst capture events
+  instead of the capped recent-photo history.
+- Regression cleanup preserves user settings and pre-existing private photos.
+  The simulator's seeded Photos permission setup blocked its library test;
+  the native rendering and recovery checks passed on the physical iPhone.
+  No physical Android regression was performed for this iOS release.
+- App Store archive/export, signature/entitlements checks, and Apple's
+  server-side package validation passed. Verified the release AOT binary
+  excludes regression-test entry points.
+- Archive: `/tmp/dali-camera-1.0.1-build13.xcarchive`.
+- IPA: `/tmp/dali-camera-1.0.1-build13-export/dali_camera.ipa`.
+- IPA SHA-256: `ca5d7e025feb98a36de40bb7cc0b3d40ce8f0befd03be9d2141a0fa6293f1007`.

@@ -70,6 +70,11 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
             default: result(0)
             }
         }
+        let storage = FlutterMethodChannel(name: "dali/photo-storage", binaryMessenger: registrar.messenger())
+        storage.setMethodCallHandler { [weak plugin] call, reply in
+            guard call.method == "directory", let plugin else { reply(FlutterMethodNotImplemented); return }
+            reply(plugin.directory.path)
+        }
         let diagnostics = FlutterMethodChannel(name: "dali/preview-diagnostics", binaryMessenger: registrar.messenger())
         diagnostics.setMethodCallHandler { [weak plugin] call, reply in
             guard call.method == "status", let plugin else { reply(FlutterMethodNotImplemented); return }
@@ -167,6 +172,7 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
                 DispatchQueue.main.async {
                     guard self.generation == epoch else { return }
                     self.photoLocation.setActive(true)
+                    UIApplication.shared.isIdleTimerDisabled = true
                     self.preview?.layer.session = self.session; self.preview?.layer.videoGravity = .resizeAspect
                     if let connection = self.preview?.layer.connection {
                         if connection.isVideoRotationAngleSupported(self.rotation) { connection.videoRotationAngle = self.rotation }
@@ -181,13 +187,13 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
                     }
                     completion(.success(self.snapshot())); self.events.state(snapshot: self.snapshot()) { _ in }
                 }
-            } catch { self.active = false; DispatchQueue.main.async { completion(.failure(error)) } }
+            } catch { self.active = false; DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false; completion(.failure(error)) } }
         }
     }
     func configurePhotoLocation(enabled: Bool, requestPermission: Bool) throws -> String {
         photoLocation.configure(enabled: enabled, requestPermission: requestPermission)
     }
-    func stop() throws { photoLocation.setActive(false); active = false; generation = UUID(); speech.stop(); depthPreviewLevel = 0; preview?.container.depthLevel = 0; preview?.container.displayDepthFrame(nil); preview?.container.setNeedsLayout(); motion.stopDeviceMotionUpdates(); queue.async { self.session.stopRunning() } }
+    func stop() throws { UIApplication.shared.isIdleTimerDisabled = false; photoLocation.setActive(false); active = false; generation = UUID(); speech.stop(); depthPreviewLevel = 0; preview?.container.depthLevel = 0; preview?.container.displayDepthFrame(nil); preview?.container.setNeedsLayout(); motion.stopDeviceMotionUpdates(); queue.async { self.session.stopRunning() } }
     func capture(shutterSound: Bool, debugMetadata: String?, completion: @escaping (Result<PhotoHandle, Error>) -> Void) {
         do {
             guard active, !capturing, try recover() == nil else { throw failure("Save or discard the retained original first") }
@@ -227,7 +233,7 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
                 try bytes.write(to: URL(fileURLWithPath: handle.path), options: .atomic)
                 if let location { try PhotoLocation.tag(location, path: handle.path) }
                 try PhotoMetadata.capture(path: handle.path, at: capturedAt, debug: debug)
-                do { try JSONSerialization.data(withJSONObject: ["path": handle.path, "id": handle.id]).write(to: self.manifest, options: .atomic) }
+                do { try JSONSerialization.data(withJSONObject: ["path": URL(fileURLWithPath: handle.path).lastPathComponent, "id": handle.id]).write(to: self.manifest, options: .atomic) }
                 catch { self.events.error(code: "recovery", message: "Original captured but relaunch recovery unavailable: \(error.localizedDescription)") { _ in } }
                 completion?(.success(handle))
             } catch { completion?(.failure(error)) }
@@ -236,7 +242,21 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
     func recover() throws -> PhotoHandle? {
         guard FileManager.default.fileExists(atPath: manifest.path) else { return nil }
         guard let data = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: String] else { throw failure("Invalid recovery manifest; original retained") }
-        guard let path = data["path"], let id = data["id"], FileManager.default.fileExists(atPath: path) else { throw failure("Recovery original missing") }
+        guard let storedPath = data["path"], let id = data["id"], UUID(uuidString: id) != nil,
+              URL(fileURLWithPath: storedPath).lastPathComponent == "photo-\(id).jpg" else {
+            throw failure("Invalid recovery manifest; original retained")
+        }
+        // iOS can change the data-container UUID when updating an app. Resolve
+        // both legacy absolute paths and new filenames within current storage.
+        let path = directory.appendingPathComponent("photo-\(id).jpg").path
+        guard FileManager.default.fileExists(atPath: path) else { throw failure("Recovery original missing") }
+        let filename = "photo-\(id).jpg"
+        if storedPath != filename {
+            // Repair legacy records without risking the retained original if
+            // the manifest cannot be rewritten (for example, low disk space).
+            try? JSONSerialization.data(withJSONObject: ["path": filename, "id": id])
+                .write(to: manifest, options: .atomic)
+        }
         return PhotoHandle(path: path, id: id, unsaved: true)
     }
     func save(photo: PhotoHandle, completion: @escaping (Result<Void, Error>) -> Void) {

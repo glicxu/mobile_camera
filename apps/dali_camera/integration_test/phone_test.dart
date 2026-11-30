@@ -82,6 +82,7 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(camera.canCapture, isTrue);
+    debugPrint('PHONE_STAGE: manual controls');
     await tester.tap(find.byKey(const Key('manualControlsButton')));
     await tester.pumpAndSettle();
     for (
@@ -118,6 +119,7 @@ void main() {
       reason: '${camera.message}; controlBusy=${camera.controlBusy}',
     );
     expect(find.byKey(const Key('manualPreviewControls')), findsNothing);
+    debugPrint('PHONE_STAGE: manual controls complete');
     final previewSize = tester.getSize(find.byType(AspectRatio).first);
     expect(
       previewSize.width / previewSize.height,
@@ -139,17 +141,31 @@ void main() {
       );
     }
     const soakSeconds = int.fromEnvironment('DALI_SOAK_SECONDS');
+    debugPrint('PHONE_STAGE: starting soak; seconds=$soakSeconds');
     final soak = Stopwatch()..start();
     String? previousFrame;
     var receivedUpdates = 0;
     while (soak.elapsed.inSeconds < soakSeconds) {
       await Future<void>.delayed(const Duration(seconds: 1));
       await tester.pump();
-      expect(camera.canCapture, isTrue, reason: camera.cameraError);
+      expect(
+        camera.canCapture,
+        isTrue,
+        reason:
+            'foreground=${camera.foreground}; ready=${camera.snapshot?.ready}; '
+            'busy=${camera.busy}; controlBusy=${camera.controlBusy}; starting=${camera.starting}; '
+            'reviewing=${camera.reviewing}; pending=${camera.original?.unsaved}; '
+            'error=${camera.cameraError}; message=${camera.message}',
+      );
       expect(tester.takeException(), isNull);
       final frame = camera.lastFrame?['frameId'] as String?;
       if (frame != null && frame != previousFrame) receivedUpdates++;
       previousFrame = frame;
+      if (soak.elapsed.inSeconds % 60 == 0) {
+        debugPrint(
+          'SOAK_PROGRESS: ${soak.elapsed.inSeconds}s; fresh=$receivedUpdates; shutter=${camera.canCapture}',
+        );
+      }
     }
     if (soakSeconds > 0) {
       expect(
@@ -167,6 +183,10 @@ void main() {
     await tester.pumpAndSettle();
     if (!camera.guidanceOverlayVisible) {
       await tester.tap(find.byKey(const Key('coachingToggle')));
+      await tester.pumpAndSettle();
+    }
+    if (!camera.guidesEnabled) {
+      await tester.tap(find.byKey(const Key('guidesToggle')));
       await tester.pumpAndSettle();
     }
     if (!camera.guidanceDetailsVisible) {
@@ -361,9 +381,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(camera.reviewing, isTrue);
     expect(camera.original?.unsaved, isFalse, reason: camera.message);
-    final captureMetadata = jsonDecode(
-      await camera.host.photoMetadata(camera.original!.path, false),
-    ) as Map;
+    final captureMetadata =
+        jsonDecode(
+              await camera.host.photoMetadata(camera.original!.path, false),
+            )
+            as Map;
     expect(captureMetadata['debug'], isA<String>());
     expect(
       (jsonDecode(captureMetadata['debug'] as String) as Map)['schema'],
@@ -463,12 +485,16 @@ void main() {
     }
     await camera.returnToCamera();
     await tester.pumpAndSettle();
-    final beforeBurst = camera.history.length;
+    final beforeBurst = camera.capturedPhotoSequence;
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const Key('shutter'))),
     );
     await tester.pump(const Duration(milliseconds: 700));
-    for (var i = 0; i < 30 && camera.history.length < beforeBurst + 2; i++) {
+    for (
+      var i = 0;
+      i < 30 && camera.capturedPhotoSequence < beforeBurst + 2;
+      i++
+    ) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       await tester.pump();
     }
@@ -483,16 +509,16 @@ void main() {
       isFalse,
       reason: 'Releasing the actual shutter gesture must stop burst',
     );
-    expect(camera.history.length, greaterThanOrEqualTo(beforeBurst + 2));
-    final afterBurst = camera.history.length;
+    expect(camera.capturedPhotoSequence, greaterThanOrEqualTo(beforeBurst + 2));
+    final afterBurst = camera.capturedPhotoSequence;
     await Future<void>.delayed(const Duration(seconds: 1));
     await tester.pump();
     expect(
-      camera.history.length,
+      camera.capturedPhotoSequence,
       afterBurst,
       reason: 'No extra captures after release',
     );
-    await camera.openHistory(camera.history.last);
+    await camera.openHistory(camera.history.first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('reviewEnhanceButton')), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -66,16 +66,19 @@ struct CaptureHistoryStore {
         return CapturedPhotoRecord(id: recordID, data: data, capturedAt: capturedAt)
     }
 
-    func loadAll() throws -> [CapturedPhotoRecord] {
+    private func recordFiles() throws -> [URL] {
         guard FileManager.default.fileExists(atPath: directoryURL.path) else { return [] }
         return try FileManager.default.contentsOfDirectory(
             at: directoryURL,
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         )
-        .filter { $0.pathExtension == "photo" }
+        .filter { $0.pathExtension == "photo" && Int64($0.deletingPathExtension().lastPathComponent.prefix(20)) != nil }
         .sorted { $0.lastPathComponent > $1.lastPathComponent }
-        .compactMap { url in
+    }
+
+    func loadAll() throws -> [CapturedPhotoRecord] {
+        try recordFiles().compactMap { url in
             let recordID = url.deletingPathExtension().lastPathComponent
             guard let milliseconds = Int64(recordID.prefix(20)) else { return nil }
             return CapturedPhotoRecord(
@@ -84,6 +87,14 @@ struct CaptureHistoryStore {
                 capturedAt: Date(timeIntervalSince1970: Double(milliseconds) / 1_000)
             )
         }
+    }
+
+    /// Count timestamps from filenames without reading any photo payloads.
+    func recentCount(now: Date = Date(), interval: TimeInterval = 90) throws -> Int {
+        try recordFiles().filter { url in
+            guard let milliseconds = Int64(url.deletingPathExtension().lastPathComponent.prefix(20)) else { return false }
+            return now.timeIntervalSince1970 - Double(milliseconds) / 1_000 <= interval
+        }.count
     }
 
     func remove(id: String) throws {
@@ -98,10 +109,8 @@ struct CaptureHistoryStore {
     }
 
     private func pruneIfNeeded() throws {
-        let records = try loadAll()
-        guard records.count > maximumCount else { return }
-        for record in records.dropFirst(maximumCount) {
-            try remove(id: record.id)
+        for url in try recordFiles().dropFirst(max(0, maximumCount)) {
+            try FileManager.default.removeItem(at: url)
         }
     }
 }
