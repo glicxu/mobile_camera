@@ -338,3 +338,23 @@ identity and icon so development builds can coexist with production installs.
   native preview ready with unchanged attachment count. The test restores the
   user's Guides setting. Rebuilt normal `lib/main.dart` for device handoff as
   local build 17; TestFlight remains 1.0.1 (13).
+
+## Lifetime visible watermark removal — 1.0.1 (18)
+
+- The existing Lifetime watermark unlock now automatically removes the visible
+  Dali Cam signature from new photos. Capture recipes and edit/filter rendering
+  read the effective entitlement-aware setting, including existing owners,
+  purchase completion and restored purchases. No second purchase is required.
+- Settings > Photos shows visible watermark status and links locked users to
+  the existing purchase dialog. The dialog lists visible removal alongside
+  hidden pixel/metadata watermark creation and the offline photographer profile.
+  About reflects effective removal. The earlier five-version-tap removal remains
+  supported independently; paid access does not write a permanent bypass flag.
+- 110 Flutter tests passed; analyzer reports no issues. New tests simulate
+  purchase/restore entitlement updates, verify the captured recipe excludes the
+  visible signature while retaining hidden watermark access, check existing
+  owners on startup, incomplete purchase behavior and the Settings purchase flow.
+  These checks do not execute a live store transaction. Previously saved images
+  with a baked-in signature are not retroactively modified.
+- Build 18 is a local device build. TestFlight remains 1.0.1 (13); coordinate
+  store product benefit copy with the release of this updated app.

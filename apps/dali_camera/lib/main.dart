@@ -1995,10 +1995,18 @@ class _CameraScreenState extends State<CameraScreen>
               children: [
                 Text(
                   unlocked
-                      ? 'Watermark creation is unlocked on this store account.'
-                      : 'One purchase unlocks hidden watermark creation and your offline watermark profile.',
+                      ? 'Visible watermark removal, hidden watermark creation, and your offline watermark profile are unlocked on this store account.'
+                      : 'One purchase removes the visible Dali Cam signature from new photos and unlocks hidden watermark creation and your offline watermark profile.',
                 ),
                 const SizedBox(height: 16),
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.hide_image_outlined),
+                  title: Text('Visible watermark removal'),
+                  subtitle: Text(
+                    'New photos are saved without the visible Dali Cam signature.',
+                  ),
+                ),
                 const ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.fingerprint),
@@ -2105,6 +2113,25 @@ class _CameraScreenState extends State<CameraScreen>
                           title: const Text('Photos'),
                           children: [
                             ListTile(
+                              key: const Key('visibleWatermarkSetting'),
+                              leading: Icon(
+                                camera.visibleWatermarkRemoved
+                                    ? Icons.check_circle_outline
+                                    : Icons.hide_image_outlined,
+                              ),
+                              title: const Text('Visible Dali watermark'),
+                              subtitle: Text(
+                                camera.watermarkUnlocked
+                                    ? 'Removed from new photos with your Lifetime unlock.'
+                                    : camera.watermarkRemoved
+                                    ? 'Permanently removed from new photos.'
+                                    : 'Removal included with Lifetime watermark unlock.',
+                              ),
+                              onTap: camera.visibleWatermarkRemoved
+                                  ? null
+                                  : showWatermarkUnlock,
+                            ),
+                            ListTile(
                               key: const Key('watermarkProfile'),
                               leading: Icon(
                                 camera.watermarkUnlocked
@@ -2201,7 +2228,7 @@ class _CameraScreenState extends State<CameraScreen>
                             AboutSettingsContent(
                               onRemoveWatermark:
                                   camera.removeWatermarkPermanently,
-                              watermarkRemoved: camera.watermarkRemoved,
+                              watermarkRemoved: camera.visibleWatermarkRemoved,
                             ),
                             ExpansionTile(
                               title: const Text('Diagnostics'),

@@ -253,8 +253,12 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Map<String, int> customStyle = {};
-  bool watermark = true;
+  bool _watermark = true;
   bool watermarkRemoved = false;
+
+  bool get visibleWatermarkRemoved => watermarkRemoved || watermarkUnlocked;
+  bool get watermark => _watermark && !visibleWatermarkRemoved;
+  set watermark(bool value) => _watermark = value;
 
   Future<void> removeWatermarkPermanently() async {
     final prefs = await SharedPreferences.getInstance();
