@@ -21,6 +21,26 @@ Map<String, dynamic> storeVersion(
   ],
 };
 
+Map<String, dynamic> betaVersions(List<Map<String, dynamic>> releases) => {
+  'schemaVersion': 1,
+  'bundleId': AppUpdateService.bundleId,
+  'checkedAt': DateTime.now().toUtc().toIso8601String(),
+  'releases': releases,
+};
+Map<String, dynamic> beta(
+  String version,
+  String build, {
+  String audience = 'external',
+  bool expired = false,
+}) => {
+  'version': version,
+  'build': build,
+  'audience': audience,
+  'expiresAt': DateTime.now()
+      .add(Duration(days: expired ? -1 : 30))
+      .toIso8601String(),
+};
+
 AppUpdateService publicStore({
   required Future<Map<String, dynamic>> Function(Uri) lookup,
   Future<bool> Function(Uri)? openUrl,
@@ -85,36 +105,117 @@ void main() {
 
   for (final distribution in ['testflight', 'development']) {
     test(
-      '$distribution checks TestFlight without misreporting the public store as latest beta',
+      '$distribution fetches beta metadata and compares build numbers',
       () async {
-        final service = AppUpdateService(
+        final result = await AppUpdateService(
           platform: TargetPlatform.iOS,
           iosDistribution: () async => distribution,
-          lookup: (_) async => throw StateError(
-            'Public store must not be used for beta updates',
-          ),
-        );
-        final result = await service.check(installed);
-        expect(result.title, 'Check TestFlight for updates');
+          lookup: (uri) async {
+            expect(uri, AppUpdateService.betaMetadataUrl);
+            return betaVersions([beta('1.0.1', '14')]);
+          },
+        ).check(installed);
+        expect(result.title, 'Update available');
         expect(result.url, AppUpdateService.testFlightUrl);
-        expect(
-          result.message,
-          contains('whether a newer beta build is available'),
-        );
+        expect(result.message, contains('1.0.1 (14)'));
         expect(result.message, contains('1.0.1 (13)'));
       },
     );
   }
 
+  test('Local iOS builds perform a real beta metadata check', () async {
+    final result = await AppUpdateService(
+      platform: TargetPlatform.iOS,
+      lookup: (_) async => betaVersions([beta('1.0.1', '13')]),
+    ).check(installed);
+    expect(result.title, 'You’re up to date');
+    expect(result.url, isNull);
+  });
+
   test(
-    'Local iOS builds use TestFlight without querying the public store',
+    'Beta checks ignore older versions, lower builds and expired builds',
     () async {
-      final result = await AppUpdateService(
-        platform: TargetPlatform.iOS,
-        lookup: (_) async =>
-            throw StateError('Local builds must not use the public store'),
-      ).check(installed);
-      expect(result.title, 'Check TestFlight for updates');
+      for (final releases in [
+        [beta('1.0.0', '99')],
+        [beta('1.0.1', '12')],
+        [beta('1.0.1', '13'), beta('2.0.0', '1', expired: true)],
+      ]) {
+        final result = await AppUpdateService(
+          platform: TargetPlatform.iOS,
+          iosDistribution: () async => 'testflight',
+          lookup: (_) async => betaVersions(releases),
+        ).check(installed);
+        expect(result.title, 'You’re up to date');
+        expect(result.url, isNull);
+      }
+    },
+  );
+
+  test('Beta version takes priority over build number', () async {
+    final result = await AppUpdateService(
+      platform: TargetPlatform.iOS,
+      lookup: (_) async => betaVersions([beta('1.0.2', '1')]),
+    ).check(installed);
+    expect(result.title, 'Update available');
+  });
+
+  test(
+    'Internal-only updates explain access; external updates are preferred',
+    () async {
+      for (final external in [false, true]) {
+        final result = await AppUpdateService(
+          platform: TargetPlatform.iOS,
+          lookup: (_) async => betaVersions([
+            beta('1.0.2', '16', audience: 'internal'),
+            if (external) beta('1.0.1', '14'),
+          ]),
+        ).check(installed);
+        expect(
+          result.message,
+          contains(external ? '1.0.1 (14)' : 'internal testers'),
+        );
+      }
+    },
+  );
+
+  test('No active beta is distinct from being up to date', () async {
+    final result = await AppUpdateService(
+      platform: TargetPlatform.iOS,
+      lookup: (_) async => betaVersions([beta('2.0.0', '14', expired: true)]),
+    ).check(installed);
+    expect(result.title, 'No active beta releases');
+  });
+
+  test(
+    'Beta lookup errors and invalid metadata never claim up to date',
+    () async {
+      for (final data in [
+        <String, dynamic>{},
+        {...betaVersions([]), 'bundleId': 'other.app'},
+        betaVersions([beta('invalid', '14')]),
+        betaVersions([beta('1.0.2', 'invalid')]),
+        betaVersions([
+          {...beta('1.0.2', '14'), 'expiresAt': 'invalid'},
+        ]),
+        betaVersions([
+          {...beta('1.0.2', '14'), 'audience': 'unknown'},
+        ]),
+      ]) {
+        await expectLater(
+          AppUpdateService(
+            platform: TargetPlatform.iOS,
+            lookup: (_) async => data,
+          ).check(installed),
+          throwsFormatException,
+        );
+      }
+      await expectLater(
+        AppUpdateService(
+          platform: TargetPlatform.iOS,
+          lookup: (_) async => throw const SocketException('Offline'),
+        ).check(installed),
+        throwsA(isA<SocketException>()),
+      );
     },
   );
 
@@ -151,6 +252,7 @@ void main() {
       final service = AppUpdateService(
         platform: TargetPlatform.iOS,
         iosDistribution: () async => 'testflight',
+        lookup: (_) async => betaVersions([beta('1.0.1', '14')]),
         openUrl: (uri) async {
           opened.add(uri);
           return opened.length == 2;
@@ -170,6 +272,7 @@ void main() {
       final service = AppUpdateService(
         platform: TargetPlatform.iOS,
         iosDistribution: () async => 'testflight',
+        lookup: (_) async => betaVersions([beta('1.0.1', '14')]),
         openUrl: (_) async => throw StateError('Unavailable'),
       );
       expect(await service.open(await service.check(installed)), isFalse);

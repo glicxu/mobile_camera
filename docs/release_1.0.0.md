@@ -276,3 +276,21 @@ identity and icon so development builds can coexist with production installs.
   signing pass uses `IPHONEOS_DEPLOYMENT_TARGET=17.0` to align generated packages
   with the app's existing minimum.
 - This is a local device build; the TestFlight release remains `1.0.1 (13)`.
+
+## Beta update comparison — 1.0.1 (15)
+
+- Replaces the unconditional TestFlight redirect with a network lookup of
+  `releases/ios-beta.json` on the public repository's main branch. Compares both
+  marketing version and build number, ignores expired builds, and reports an
+  available update or no newer published beta. Production still checks Apple's
+  App Store lookup API. Offline and malformed responses report a check failure.
+- `python3 tools/publish_beta_updates.py` refreshes metadata from authenticated
+  App Store Connect on the release machine. Only VALID builds actively in beta
+  testing are published, with expiration and internal/external audience. No
+  account credentials are shipped. Run and commit this after every availability
+  change; it is a release step, not a scheduled synchronization service.
+- A receipt does not reveal the tester's group membership. Prefer a newer
+  external release when present; otherwise label internal-only updates and
+  let TestFlight confirm access. Local development builds use the same check.
+- Live ASC currently reports internal `1.0.1 (13)` and external `1.0.0 (11)`.
+  A local build numbered 15 correctly reports no newer published beta.

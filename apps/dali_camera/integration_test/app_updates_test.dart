@@ -39,8 +39,9 @@ void main() {
         expect(find.byKey(const Key('checkForUpdates')), findsOneWidget);
         await tester.tap(find.byKey(const Key('checkForUpdates')));
         await tester.pumpAndSettle();
-        expect(find.text('Check TestFlight for updates'), findsOneWidget);
-        expect(find.text('Open TestFlight'), findsOneWidget);
+        expect(find.text('You’re up to date'), findsOneWidget);
+        expect(find.textContaining('Latest published beta:'), findsOneWidget);
+        expect(find.text('Open TestFlight'), findsNothing);
         final info = await PackageInfo.fromPlatform();
         expect(
           find.textContaining(

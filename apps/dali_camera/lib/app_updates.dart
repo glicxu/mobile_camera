@@ -37,6 +37,9 @@ class AppUpdateService {
   static const appId = '6822162016';
   static const bundleId = 'com.dalifin.camera';
   static final appStoreUrl = Uri.parse('https://apps.apple.com/app/id$appId');
+  static final betaMetadataUrl = Uri.parse(
+    'https://raw.githubusercontent.com/glicxu/mobile_camera/main/releases/ios-beta.json',
+  );
   static final testFlightUrl = Uri.parse(
     'https://testflight.apple.com/v1/app/$appId',
   );
@@ -71,7 +74,7 @@ class AppUpdateService {
         final request = await client.getUrl(url);
         final response = await request.close();
         if (response.statusCode != HttpStatus.ok) {
-          throw HttpException('App Store lookup failed', uri: url);
+          throw HttpException('Update lookup failed', uri: url);
         }
         return jsonDecode(await response.transform(utf8.decoder).join())
             as Map<String, dynamic>;
@@ -101,16 +104,7 @@ class AppUpdateService {
     }
     final distribution = await iosDistribution();
     if (distribution == 'testflight' || distribution == 'development') {
-      // TestFlight has no public version lookup. Let Apple's app report beta
-      // availability instead of comparing a beta against the public store.
-      return UpdateCheck(
-        title: 'Check TestFlight for updates',
-        message:
-            'Installed version: $version.\n\nOpen Dali Cam in TestFlight to see whether a newer beta build is available.',
-        actionLabel: 'Open TestFlight',
-        url: testFlightUrl,
-        fallbackUrl: installTestFlightUrl,
-      );
+      return _checkBeta(installed);
     }
     if (distribution != 'appstore') throw StateError('Unknown update source');
     // Public lookup documented by Apple's iTunes Search API. No account or
@@ -141,6 +135,83 @@ class AppUpdateService {
       title: 'You’re up to date',
       message:
           'Installed version: $version.\nLatest App Store version: $latest.',
+    );
+  }
+
+  Future<UpdateCheck> _checkBeta(PackageInfo installed) async {
+    final data = await lookup(betaMetadataUrl);
+    if (data['schemaVersion'] != 1 ||
+        data['bundleId'] != bundleId ||
+        data['releases'] is! List ||
+        data['checkedAt'] is! String ||
+        DateTime.tryParse(data['checkedAt'] as String) == null) {
+      throw const FormatException('Invalid beta release metadata');
+    }
+    final releases = <({String version, String build, String audience})>[];
+    for (final entry in data['releases'] as List) {
+      if (entry is! Map ||
+          entry['version'] is! String ||
+          entry['build'] is! String ||
+          entry['expiresAt'] is! String ||
+          !['internal', 'external'].contains(entry['audience'])) {
+        throw const FormatException('Invalid beta release');
+      }
+      final version = entry['version'] as String;
+      final build = entry['build'] as String;
+      compareVersions(version, installed.version);
+      compareVersions(build, installed.buildNumber);
+      final expires = DateTime.tryParse(entry['expiresAt'] as String);
+      if (expires == null) {
+        throw const FormatException('Invalid beta expiration');
+      }
+      if (expires.isAfter(DateTime.now())) {
+        releases.add((
+          version: version,
+          build: build,
+          audience: entry['audience'] as String,
+        ));
+      }
+    }
+    releases.sort((a, b) {
+      final version = compareVersions(b.version, a.version);
+      return version == 0 ? compareVersions(b.build, a.build) : version;
+    });
+    bool newer(({String version, String build, String audience}) release) {
+      final version = compareVersions(release.version, installed.version);
+      return version > 0 ||
+          (version == 0 &&
+              compareVersions(release.build, installed.buildNumber) > 0);
+    }
+
+    // Prefer an externally available update. A device receipt cannot identify
+    // the tester's groups, so label internal-only builds explicitly.
+    final available = releases.where(newer).toList();
+    final update =
+        available
+            .where((release) => release.audience == 'external')
+            .firstOrNull ??
+        available.firstOrNull;
+    final installedText =
+        'Installed version: ${installed.version} (${installed.buildNumber}).';
+    if (update != null) {
+      final access = update.audience == 'internal'
+          ? '\n\nThis build is available to internal testers. TestFlight confirms your access.'
+          : '\n\nTestFlight confirms availability for your tester account.';
+      return UpdateCheck(
+        title: 'Update available',
+        message:
+            'Dali Cam ${update.version} (${update.build}) is available in TestFlight.\n$installedText$access',
+        actionLabel: 'Open TestFlight',
+        url: testFlightUrl,
+        fallbackUrl: installTestFlightUrl,
+      );
+    }
+    final latest = releases.firstOrNull;
+    return UpdateCheck(
+      title: latest == null ? 'No active beta releases' : 'You’re up to date',
+      message: latest == null
+          ? '$installedText\n\nNo unexpired beta builds are currently published.'
+          : '$installedText\nLatest published beta: ${latest.version} (${latest.build}).\n\nNo newer beta build is currently published.',
     );
   }
 
