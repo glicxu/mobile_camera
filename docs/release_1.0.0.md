@@ -374,3 +374,8 @@ identity and icon so development builds can coexist with production installs.
   free activation, previous paid unlock migration, capture recipes, disabled
   state, Settings activation and existing version-tap removal.
 - Build 19 is local to the connected phone; TestFlight remains 1.0.1 (13).
+- Physical iPhone test passed using the real local activation service: Enable
+  saves the setting and removes the visible signature, a fresh service instance
+  reads it as enabled, and closing Settings leaves shutter/native preview ready
+  with unchanged attachment count. The test restores the prior activation state.
+  A fresh normal `lib/main.dart` build replaces the integration app for handoff.
