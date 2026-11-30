@@ -294,3 +294,9 @@ identity and icon so development builds can coexist with production installs.
   let TestFlight confirm access. Local development builds use the same check.
 - Live ASC currently reports internal `1.0.1 (13)` and external `1.0.0 (11)`.
   A local build numbered 15 correctly reports no newer published beta.
+- Validation: 101 Flutter tests passed; analyzer reports no issues. Live App
+  Store lookup and the published beta metadata both respond successfully.
+  Physical profile integration check passed against the real metadata endpoint;
+  closing the result and Settings leaves shutter/preview ready with unchanged
+  preview attachment count. Normal `lib/main.dart` build replaces the test app
+  before device handoff. Build 15 is local; TestFlight remains build 13.
