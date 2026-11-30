@@ -152,6 +152,18 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   Map<String, int> customStyle = {};
   bool watermark = true;
+  bool watermarkRemoved = false;
+
+  Future<void> removeWatermarkPermanently() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setBool('watermarkRemoved', true)) {
+      throw StateError('Could not save watermark preference');
+    }
+    watermarkRemoved = true;
+    watermark = false;
+    notifyListeners();
+  }
+
   bool saveCaptureDebug = true;
   bool guidanceOverlayVisible = false;
   bool guidanceDetailsVisible = false;
@@ -1735,6 +1747,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   Future<void> _loadPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      watermarkRemoved = prefs.getBool('watermarkRemoved') ?? false;
+      watermark = !watermarkRemoved;
       saveCaptureDebug = prefs.getBool('saveCaptureDebug') ?? true;
       photoLocationEnabled = prefs.getBool('photoLocationEnabled') ?? true;
       _locationPermissionRequested =
@@ -1780,7 +1794,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           ].contains(savedCustomFilter)) {
         customFilter = savedCustomFilter;
       }
-      watermark = true; // Native free tier always includes the signature.
       final savedBeauty = prefs.getString('beautifier');
       final savedBeautifierMode = prefs.getString('beautifierMode');
       beautifierMode = savedBeautifierMode == 'custom' ? 'custom' : 'auto';

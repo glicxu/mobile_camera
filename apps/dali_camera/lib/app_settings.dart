@@ -1,8 +1,47 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-class AboutSettingsContent extends StatelessWidget {
-  const AboutSettingsContent({super.key});
+class AboutSettingsContent extends StatefulWidget {
+  const AboutSettingsContent({
+    super.key,
+    required this.onRemoveWatermark,
+    required this.watermarkRemoved,
+  });
+
+  final Future<void> Function() onRemoveWatermark;
+  final bool watermarkRemoved;
+
+  @override
+  State<AboutSettingsContent> createState() => _AboutSettingsContentState();
+}
+
+class _AboutSettingsContentState extends State<AboutSettingsContent> {
+  int _versionTaps = 0;
+  bool _removing = false;
+
+  Future<void> _tapVersion() async {
+    if (widget.watermarkRemoved || _removing) return;
+    if (++_versionTaps < 5) return;
+    _removing = true;
+    try {
+      await widget.onRemoveWatermark();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Watermark permanently removed')),
+      );
+    } catch (_) {
+      _versionTaps = 0;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save watermark setting. Try again.'),
+        ),
+      );
+    } finally {
+      _removing = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -11,6 +50,8 @@ class AboutSettingsContent extends StatelessWidget {
       FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
         builder: (_, result) => ListTile(
+          key: const Key('appVersionButton'),
+          onTap: _tapVersion,
           title: const Text('Version'),
           subtitle: Text(
             result.hasData
@@ -21,6 +62,8 @@ class AboutSettingsContent extends StatelessWidget {
           ),
         ),
       ),
+      if (widget.watermarkRemoved)
+        const ListTile(title: Text('Watermark permanently removed')),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16),
         child: Text(

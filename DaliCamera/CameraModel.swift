@@ -73,6 +73,14 @@ final class CameraModel: NSObject, ObservableObject {
     @Published var capturePortraitBeautifySettings = PortraitBeautifierPreset.polished.defaultSettings
     @Published var captureLandscapeBeautifySettings = LandscapeBeautifierPreset.vivid.defaultSettings
     @Published var isDaliProUnlocked = false
+    @Published private(set) var watermarkRemoved = UserDefaults.standard.bool(forKey: "watermarkRemoved")
+
+    var shouldApplyWatermark: Bool { !isDaliProUnlocked && !watermarkRemoved }
+
+    func removeWatermarkPermanently() {
+        UserDefaults.standard.set(true, forKey: "watermarkRemoved")
+        watermarkRemoved = true
+    }
     @Published var digitalDepthBlurLevel = 0
     @Published private(set) var digitalDepthFocusPoint: CGPoint?
     @Published var selectedPosePackage: PosePackageID = .neutral
@@ -106,6 +114,7 @@ final class CameraModel: NSObject, ObservableObject {
     private var pendingCaptureData: Data?
     private var pendingExportData: Data?
     private var analysisID = UUID()
+    private var sessionRequestID = UUID()
 
     private static var captureStore: PendingCaptureStore {
         PendingCaptureStore(url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -133,7 +142,7 @@ final class CameraModel: NSObject, ObservableObject {
             pendingCaptureData = data
             latestPhotoThumbnail = UIImage(data: data)
             hasUnsavedCapture = true
-            exportStatus = "Unsaved photo recovered. Save or share it before taking another."
+            exportStatus = "Unsaved photo recovered. Save it to Photos or share a copy before discarding it."
         } else if let latest = history.first {
             latestCaptureData = latest.data
             latestPhotoThumbnail = UIImage(data: latest.data)
@@ -155,6 +164,10 @@ final class CameraModel: NSObject, ObservableObject {
             )
         }
         return history
+    }
+
+    var fullResolutionCaptureImage: UIImage? {
+        latestCaptureData.flatMap { UIImage(data: $0) }
     }
 
     func retryCaptureSave() {
@@ -194,24 +207,6 @@ final class CameraModel: NSObject, ObservableObject {
         }
         pendingExportData = data
         savePhotoData(data, isCapture: false)
-    }
-
-    private func captureHistoryData(from data: Data) -> Data {
-        guard let image = UIImage(data: data) else { return data }
-        let maximumDimension: CGFloat = 2_048
-        let sourceMaximum = max(image.size.width, image.size.height)
-        let scale = min(1, maximumDimension / max(1, sourceMaximum))
-        let targetSize = CGSize(
-            width: max(1, (image.size.width * scale).rounded()),
-            height: max(1, (image.size.height * scale).rounded())
-        )
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let rendered = UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: targetSize))
-        }
-        return rendered.jpegData(compressionQuality: 0.88) ?? data
     }
 
     func retryExport() {
@@ -299,6 +294,10 @@ final class CameraModel: NSObject, ObservableObject {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             permissionDenied = false
+            if hasUnsavedCapture, !isSaving,
+               PHPhotoLibrary.authorizationStatus(for: .addOnly) == .authorized {
+                retryCaptureSave()
+            }
             if reviewImage == nil && !isAnalyzingPhoto { configureAndStart() }
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
@@ -313,7 +312,14 @@ final class CameraModel: NSObject, ObservableObject {
         #endif
     }
 
+    func captureSessionInterrupted() {
+        sessionRequestID = UUID()
+        cameraReady = false
+        captureStatus = "Camera interrupted. Waiting for it to become available…"
+    }
+
     func stop() {
+        sessionRequestID = UUID()
         cameraReady = false
         let session = session
         sessionQueue.async {
@@ -775,7 +781,8 @@ final class CameraModel: NSObject, ObservableObject {
         captureStatus = "Capturing..."
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            guard self.session.isRunning, photoOutput.connection(with: .video) != nil else {
+            guard self.session.isRunning, !self.session.isInterrupted,
+                  photoOutput.connection(with: .video)?.isEnabled == true else {
                 Task { @MainActor in
                     self.isCapturing = false
                     self.captureStatus = "Camera is not ready. Please try again."
@@ -788,6 +795,9 @@ final class CameraModel: NSObject, ObservableObject {
     }
 
     private func configureAndStart() {
+        let requestID = UUID()
+        sessionRequestID = requestID
+        cameraReady = false
         startMotion()
         let cameraPosition = cameraPosition
         let photoOutput = photoOutput
@@ -799,6 +809,21 @@ final class CameraModel: NSObject, ObservableObject {
                 return
             }
 
+            // Shutter readiness belongs to the capture session, independently
+            // of coaching analysis, frame orientation, and subject detection.
+            defer {
+                let ready = session.isRunning && !session.isInterrupted
+                    && photoOutput.connection(with: .video)?.isEnabled == true
+                Task { @MainActor [weak self] in
+                    guard let self, self.sessionRequestID == requestID else { return }
+                    self.cameraReady = ready
+                    if !ready {
+                        self.captureStatus = "Camera is not ready. Try switching cameras or reopen the app."
+                    } else if self.captureStatus?.hasPrefix("Camera interrupted.") == true {
+                        self.captureStatus = nil
+                    }
+                }
+            }
             if self.configuredCameraPosition == cameraPosition {
                 if !session.isRunning { session.startRunning() }
                 return
@@ -960,73 +985,6 @@ final class CameraModel: NSObject, ObservableObject {
             beautifyResult = beautify.result
             beautifiedImage = settings.strength > 0 && beautify.result.landscapeApplied ? beautify.image : nil
         }
-    }
-
-    private func finalizedCaptureData(from originalData: Data) -> Data {
-        let appliesPolish = capturePolishChoice != .off
-        let appliesDepthBlur = digitalDepthBlurLevel > 0
-        let appliesWatermark = !isDaliProUnlocked
-        guard photoFilterSettings.isActive || appliesPolish || appliesDepthBlur || appliesWatermark else {
-            return originalData
-        }
-        return autoreleasepool {
-            guard let originalImage = UIImage(data: originalData) else { return originalData }
-            var finalizedImage = photoFilterEngine.apply(to: originalImage, settings: photoFilterSettings)
-
-            switch capturePolishChoice {
-            case .off:
-                break
-            case .generalEnhance:
-                var settings = enhanceSettings
-                settings.strength = capturePolishStrength
-                finalizedImage = enhanceEngine.apply(
-                    to: finalizedImage,
-                    measurements: measurements,
-                    settings: settings
-                ).image
-            case .portraitPolish:
-                var settings = capturePortraitBeautifySettings
-                settings.landscapeSkyEnabled = false
-                settings.landscapeColorEnabled = false
-                finalizedImage = beautifyEngine.apply(
-                    to: finalizedImage,
-                    measurements: measurements,
-                    settings: settings
-                ).image
-            case .landscapePolish:
-                var settings = captureLandscapeBeautifySettings
-                settings.faceBrightnessEnabled = false
-                settings.skinSmoothingEnabled = false
-                settings.blemishReductionEnabled = false
-                settings.eyeEnlargementEnabled = false
-                settings.lipPlumpingEnabled = false
-                finalizedImage = beautifyEngine.apply(
-                    to: finalizedImage,
-                    measurements: measurements,
-                    settings: settings
-                ).image
-            }
-
-            if appliesDepthBlur {
-                finalizedImage = depthBlurEngine.apply(
-                    to: finalizedImage,
-                    measurements: measurements,
-                    focusPoint: digitalDepthFocusPoint,
-                    level: digitalDepthBlurLevel
-                )
-            }
-
-            if appliesWatermark {
-                finalizedImage = applyingDaliWatermark(to: finalizedImage)
-            }
-
-            return finalizedImage.jpegData(compressionQuality: 0.95) ?? originalData
-        }
-    }
-
-    private func applyingDaliWatermark(to image: UIImage) -> UIImage {
-        guard let signature = UIImage(named: "DaliCamWatermark") else { return image }
-        return DaliWatermarkRenderer.apply(to: image, signature: signature)
     }
 
     private func startMotion() {
@@ -1876,7 +1834,6 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             guard let self, self.reviewImage == nil, !self.isAnalyzingPhoto,
                   self.videoRotation == frameRotation, self.isFrontCamera == frameMirrored else { return }
             self.previewAspectRatio = frameAspectRatio
-            self.cameraReady = true
             if let controlSnapshot { self.cameraControlCapabilities = controlSnapshot }
         }
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
@@ -1937,7 +1894,6 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
             guard let self, self.reviewImage == nil, !self.isAnalyzingPhoto,
                   self.videoRotation == frameRotation, self.isFrontCamera == frameMirrored else { return }
             self.previewAspectRatio = frameAspectRatio
-            self.cameraReady = true
             let cameraMotion = self.currentMotionMagnitude
             let subjectMotion = self.subjectMotion(for: person, at: now, cameraMotion: cameraMotion)
             let nextMeasurements = Measurements(
@@ -2008,31 +1964,53 @@ extension CameraModel: AVCapturePhotoCaptureDelegate {
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.isCapturing = false
-            let appliesCaptureProcessing = self.photoFilterSettings.isActive || self.capturePolishChoice != .off
-            self.captureStatus = appliesCaptureProcessing ? "Finalizing photo…" : nil
-            let finalizedData = self.finalizedCaptureData(from: data)
+            defer { self.isCapturing = false }
+            self.captureStatus = "Finalizing photo…"
+            let processor = CapturePhotoProcessor(
+                photoFilterSettings: self.photoFilterSettings,
+                capturePolishChoice: self.capturePolishChoice,
+                capturePolishStrength: self.capturePolishStrength,
+                enhanceSettings: self.enhanceSettings,
+                capturePortraitBeautifySettings: self.capturePortraitBeautifySettings,
+                captureLandscapeBeautifySettings: self.captureLandscapeBeautifySettings,
+                digitalDepthBlurLevel: self.digitalDepthBlurLevel,
+                digitalDepthFocusPoint: self.digitalDepthFocusPoint,
+                measurements: self.measurements,
+                signature: self.shouldApplyWatermark ? UIImage(named: "DaliCamWatermark") : nil
+            )
+            let captureStore = Self.captureStore
+            let historyStore = Self.captureHistoryStore
+            let result = await Task.detached(priority: .userInitiated) {
+                // Retain the original before expensive processing, then replace
+                // it atomically with the finished photo for retry/recovery.
+                try? captureStore.retain(data)
+                let finalized = processor.finalize(data)
+                let recoverySaved = (try? captureStore.retain(finalized)) != nil
+                let historyData = CapturePhotoProcessor.previewData(from: finalized, maximumDimension: 2_048) ?? finalized
+                let record = try? historyStore.retain(historyData)
+                let count = (try? historyStore.recentCount()) ?? 0
+                let thumbnail = CapturePhotoProcessor.previewData(from: historyData, maximumDimension: 320)
+                return (data: finalized, recoverySaved: recoverySaved, historyRecord: record,
+                        recentCount: count, thumbnailData: thumbnail)
+            }.value
+            let finalizedData = result.data
 
             // Capture filters and polish are baked before the image appears in
             // review. Later review treatments remain available as another layer.
             self.latestCaptureData = finalizedData
             self.pendingCaptureData = finalizedData
             self.hasUnsavedCapture = true
-            self.latestPhotoThumbnail = UIImage(data: finalizedData)
+            self.latestPhotoThumbnail = result.thumbnailData.flatMap { UIImage(data: $0) }
             self.captureStatus = nil
-            do {
-                let record = try Self.captureHistoryStore.retain(self.captureHistoryData(from: finalizedData))
+            if let record = result.historyRecord {
                 self.latestCaptureHistoryID = record.id
-                self.recentCaptureCount = ((try? Self.captureHistoryStore.loadAll()) ?? [])
-                    .filter { Date().timeIntervalSince($0.capturedAt) <= 90 }
-                    .count
+                self.recentCaptureCount = result.recentCount
                 UserDefaults.standard.set(record.id, forKey: Self.latestCaptureHistoryIDKey)
-            } catch {
+            } else {
+                self.latestCaptureHistoryID = nil
                 self.captureStatus = "Photo captured, but it could not be added to recent captures."
             }
-            do {
-                try Self.captureStore.retain(finalizedData)
-            } catch {
+            if !result.recoverySaved {
                 self.captureStatus = "Recovery copy unavailable. Keep the app open until the photo is saved or shared."
             }
             self.savePhotoData(finalizedData, isCapture: true)

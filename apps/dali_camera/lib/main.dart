@@ -1761,7 +1761,11 @@ class _CameraScreenState extends State<CameraScreen>
                           key: const Key('aboutSettingsGroup'),
                           title: const Text('About'),
                           children: [
-                            const AboutSettingsContent(),
+                            AboutSettingsContent(
+                              onRemoveWatermark:
+                                  camera.removeWatermarkPermanently,
+                              watermarkRemoved: camera.watermarkRemoved,
+                            ),
                             ExpansionTile(
                               title: const Text('Diagnostics'),
                               children: [

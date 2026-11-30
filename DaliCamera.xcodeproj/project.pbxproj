@@ -61,6 +61,8 @@
 
 
 /* Begin PBXBuildFile section */
+        A40000000000000000000001 /* CapturePhotoProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000003 /* CapturePhotoProcessor.swift */; };
+        A40000000000000000000002 /* CapturePhotoProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000003 /* CapturePhotoProcessor.swift */; };
 		A10000000000000000000001 /* DaliCameraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* DaliCameraApp.swift */; };
 		A10000000000000000000002 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* Models.swift */; };
 		A10000000000000000000003 /* CoachingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000013 /* CoachingEngine.swift */; };
@@ -83,6 +85,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        A40000000000000000000003 /* CapturePhotoProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePhotoProcessor.swift; sourceTree = "<group>"; };
 		A10000000000000000000010 /* DaliCamera.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DaliCamera.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000011 /* DaliCameraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaliCameraApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000012 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -140,6 +143,7 @@
 				A10000000000000000000016 /* ContentView.swift */,
 				A10000000000000000000017 /* OverlayView.swift */,
 				A10000000000000000000014 /* CameraModel.swift */,
+                A40000000000000000000003 /* CapturePhotoProcessor.swift */,
 				A10000000000000000000015 /* CameraPreview.swift */,
 				A10000000000000000000013 /* CoachingEngine.swift */,
 				A1000000000000000000001D /* EnhanceEngine.swift */,
@@ -276,6 +280,7 @@
 				A10000000000000000000006 /* ContentView.swift in Sources */,
 				A10000000000000000000007 /* OverlayView.swift in Sources */,
 				A10000000000000000000004 /* CameraModel.swift in Sources */,
+                A40000000000000000000001 /* CapturePhotoProcessor.swift in Sources */,
 				A10000000000000000000005 /* CameraPreview.swift in Sources */,
 				A10000000000000000000003 /* CoachingEngine.swift in Sources */,
 				A1000000000000000000000C /* EnhanceEngine.swift in Sources */,
@@ -292,6 +297,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A20000000000000000000001 /* CoachingEngineTests.swift in Sources */,
+                A40000000000000000000002 /* CapturePhotoProcessor.swift in Sources */,
 				A20000000000000000000002 /* Models.swift in Sources */,
 				A20000000000000000000003 /* CoachingEngine.swift in Sources */,
 				A20000000000000000000004 /* BeautifyEngine.swift in Sources */,

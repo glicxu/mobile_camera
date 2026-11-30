@@ -29,6 +29,61 @@ final class CoachingEngineTests: XCTestCase {
         XCTAssertEqual(output.size, photo.size)
     }
 
+    func testCapturePreviewsAreBoundedAndHonorPhotoOrientation() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+        }
+        let rotated = UIImage(cgImage: try XCTUnwrap(source.cgImage), scale: 1, orientation: .right)
+        let data = try XCTUnwrap(rotated.jpegData(compressionQuality: 0.95))
+        let preview = try XCTUnwrap(CapturePhotoProcessor.previewData(from: data, maximumDimension: 320))
+        let image = try XCTUnwrap(UIImage(data: preview))
+        XCTAssertEqual(image.cgImage?.width, 213)
+        XCTAssertEqual(image.cgImage?.height, 320)
+        XCTAssertEqual(image.imageOrientation, .up)
+        XCTAssertNil(CapturePhotoProcessor.previewData(from: Data([1, 2, 3]), maximumDimension: 320))
+    }
+
+    func testCaptureProcessingKeepsFullResolutionAndSupportsBackgroundExecution() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400), format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+        }
+        let data = try XCTUnwrap(source.jpegData(compressionQuality: 0.95))
+        let processor = CapturePhotoProcessor(
+            photoFilterSettings: .zero, capturePolishChoice: .off, capturePolishStrength: 3,
+            enhanceSettings: EnhanceSettings(), capturePortraitBeautifySettings: BeautifySettings(),
+            captureLandscapeBeautifySettings: BeautifySettings(), digitalDepthBlurLevel: 0,
+            digitalDepthFocusPoint: nil, measurements: measurements(), signature: source
+        )
+        let result = await Task.detached {
+            XCTAssertFalse(Thread.isMainThread)
+            return processor.finalize(data)
+        }.value
+        let image = try XCTUnwrap(UIImage(data: result))
+        XCTAssertEqual(image.cgImage?.width, 600)
+        XCTAssertEqual(image.cgImage?.height, 400)
+    }
+
+    func testHistoryMaintenanceDoesNotDecodeOldPhotoPayloads() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = CaptureHistoryStore(directoryURL: directory, maximumCount: 1)
+        // A damaged old entry must not prevent retaining a new capture.
+        let damaged = directory.appendingPathComponent("00000000000000001000-damaged.photo")
+        try FileManager.default.createDirectory(at: damaged, withIntermediateDirectories: true)
+        XCTAssertEqual(try store.recentCount(now: Date(timeIntervalSince1970: 100)), 0)
+        let newest = try store.retain(Data([1, 2, 3]), capturedAt: Date(timeIntervalSince1970: 100))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: damaged.path))
+        XCTAssertEqual(try store.loadAll(), [newest])
+        XCTAssertEqual(try store.recentCount(now: Date(timeIntervalSince1970: 150)), 1)
+        XCTAssertEqual(try store.recentCount(now: Date(timeIntervalSince1970: 200)), 0)
+    }
+
     func testCoachingToneStatusLabelsAreExplicit() {
         XCTAssertEqual(AdviceTone.ready.coachingStatusTitle, "Looks good")
         XCTAssertEqual(AdviceTone.ready.coachingStatusSymbol, "checkmark.circle.fill")

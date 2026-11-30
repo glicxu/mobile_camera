@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 @preconcurrency import Photos
 import PhotosUI
 import SwiftUI
@@ -112,6 +113,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @StateObject private var camera = CameraModel()
+    @State private var versionTapCount = 0
     @StateObject private var voiceShutter = VoiceShutterController()
     @AppStorage("hasSeenDaliTutor") private var hasSeenDaliTutor = false
     @AppStorage("voiceShutterEnabled") private var storedVoiceShutterEnabled = false
@@ -278,6 +280,12 @@ struct ContentView: View {
             } else if phase == .background {
                 camera.stop()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureSession.wasInterruptedNotification, object: camera.session).receive(on: DispatchQueue.main)) { _ in
+            camera.captureSessionInterrupted()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureSession.interruptionEndedNotification, object: camera.session).receive(on: DispatchQueue.main)) { _ in
+            if scenePhase == .active && !showTutor { camera.start() }
         }
         .onChange(of: shutterCountdownBlocked) { _, blocked in
             if blocked {
@@ -507,7 +515,8 @@ struct ContentView: View {
                     topBar
                     viewfinder
                     lowerCameraControls
-                        .frame(height: coachingEnabled ? min(max(proxy.size.height * 0.42, 310), 430) : 84)
+                        .frame(height: coachingEnabled || camera.hasUnsavedCapture
+                            ? min(max(proxy.size.height * 0.42, 310), 430) : 84)
                 }
                 .padding(12)
             }
@@ -572,7 +581,7 @@ struct ContentView: View {
             if let meteringIndicatorPoint {
                 meteringIndicator(at: meteringIndicatorPoint, target: meteringIndicatorTarget)
             }
-            if !camera.isDaliProUnlocked {
+            if camera.shouldApplyWatermark {
                 Image("DaliCamWatermark")
                     .resizable()
                     .scaledToFit()
@@ -831,7 +840,6 @@ struct ContentView: View {
     private var liveAdvicePanel: some View {
         ScrollView {
             VStack(spacing: 8) {
-                if camera.hasUnsavedCapture { captureRecoveryControls }
                 if let status = camera.exportStatus {
                     Text(status).font(.subheadline).foregroundStyle(.white)
                 }
@@ -870,7 +878,11 @@ struct ContentView: View {
 
     private var lowerCameraControls: some View {
         VStack(spacing: 8) {
-            if coachingEnabled {
+            if camera.hasUnsavedCapture {
+                ScrollView {
+                    captureRecoveryControls
+                }
+            } else if coachingEnabled {
                 coachingSelectionRow
                 liveAdvicePanel
             }
@@ -1717,7 +1729,22 @@ struct ContentView: View {
             Form {
                 Section("About") {
                     LabeledContent("App", value: "Dali Camera")
-                    LabeledContent("Version", value: appVersionLabel)
+                    Button {
+                        guard !camera.watermarkRemoved else { return }
+                        versionTapCount += 1
+                        if versionTapCount >= 5 { camera.removeWatermarkPermanently() }
+                    } label: {
+                        LabeledContent("Version", value: appVersionLabel)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("appVersionButton")
+                    .onDisappear { versionTapCount = 0 }
+                    if camera.watermarkRemoved {
+                        Text("Watermark permanently removed")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     Text("Live photography guidance, camera controls, capture effects, and photo enhancement.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -5609,12 +5636,15 @@ struct ContentView: View {
 
     private var captureRecoveryControls: some View {
         VStack(spacing: 8) {
-            Text("Your original has not been saved to Photos.")
+            Text("Save or discard this photo to enable the shutter.")
                 .font(.subheadline.bold())
+            if let status = camera.exportStatus {
+                Text(status).font(.caption)
+            }
             HStack {
                 Button("Retry save") { camera.retryCaptureSave() }
                 Button("Share original") {
-                    if let image = camera.latestPhotoThumbnail { sharedPhoto = SharedPhoto(image: image) }
+                    if let image = camera.fullResolutionCaptureImage { sharedPhoto = SharedPhoto(image: image) }
                 }
             }
             HStack {
@@ -5627,6 +5657,7 @@ struct ContentView: View {
         .foregroundStyle(.white)
         .padding(10)
         .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityIdentifier("captureRecoveryControls")
         .disabled(camera.isSaving)
     }
 
