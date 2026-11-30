@@ -428,3 +428,13 @@ identity and icon so development builds can coexist with production installs.
 - Suggested What to Test: capture/save and review return; double-tap full screen
   and pinch zoom; Guide > Example photos in all categories; free watermark
   activation and relaunch persistence; TestFlight update-channel recognition.
+
+## Build 20 upload — November 30, 2026
+
+- Uploaded the validated `1.0.1 (20)` IPA successfully. Apple reports UPLOAD
+  SUCCEEDED with no errors; delivery ID `e4b65a6a-6bc1-44f8-ac5b-25875cf86da2`.
+  IPA SHA-256 matches the validated package above.
+- Apple's upload-file records show COMPLETE for the IPA and supporting assets,
+  with no errors or warnings. Upload processing is pending; internal availability
+  has not yet been confirmed. Export compliance, test notes and public beta
+  update metadata will be finalized once the processed build is accessible.
