@@ -70,6 +70,18 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
             default: result(0)
             }
         }
+        let updates = FlutterMethodChannel(name: "dali/app-updates", binaryMessenger: registrar.messenger())
+        updates.setMethodCallHandler { call, reply in
+            guard call.method == "distribution" else { reply(FlutterMethodNotImplemented); return }
+            let receipt = Bundle.main.appStoreReceiptURL
+            if receipt?.lastPathComponent == "sandboxReceipt" {
+                reply("testflight")
+            } else if let receipt, FileManager.default.fileExists(atPath: receipt.path) {
+                reply("appstore")
+            } else {
+                reply("development")
+            }
+        }
         let storage = FlutterMethodChannel(name: "dali/photo-storage", binaryMessenger: registrar.messenger())
         storage.setMethodCallHandler { [weak plugin] call, reply in
             guard call.method == "directory", let plugin else { reply(FlutterMethodNotImplemented); return }

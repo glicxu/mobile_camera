@@ -1,4 +1,5 @@
 import 'photo_metadata_sheet.dart';
+import 'app_updates.dart';
 import 'capture_layout.dart';
 import 'capture_feedback.dart';
 import 'capture_result_preview.dart';
@@ -2057,6 +2058,8 @@ class _CameraScreenState extends State<CameraScreen>
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       children: [
+                        const CheckForUpdatesTile(),
+                        const Divider(),
                         ShutterSettings(camera: camera),
                         CaptureStyleControls(camera: camera),
                         PhotoEffectControls(camera: camera),

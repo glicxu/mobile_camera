@@ -252,3 +252,27 @@ identity and icon so development builds can coexist with production installs.
   the dedicated Alayna development profile, installed the normal Dali Cam app
   on the iPhone 13 Pro, and confirmed version `1.0.1 (13)` launches successfully.
 - Implementation/regression source commit: `76789ca` on `main`.
+
+## Update check — device build 1.0.1 (14)
+
+- Added `Check for updates` as the first item in Settings, displaying the
+  installed version and build number.
+- TestFlight and local builds open Dali Cam's TestFlight page. They do not
+  compare beta builds against the older public App Store release. Apple's
+  universal-link association covers the TestFlight `/v1/app/` destination.
+- App Store builds query Apple's public lookup endpoint and compare numeric
+  marketing versions. Errors never report the app as up to date. Android
+  delegates update availability to Google Play. No developer credentials are
+  included in the client.
+- Passed 96 app tests and analysis, covering version comparisons, update
+  availability, beta routing, offline/retry states, duplicate taps, launcher
+  failures, and disposal during a pending check. A live smoke check verified
+  the production Dart HTTP client against Apple's lookup endpoint.
+- Physical iPhone check passed: the Settings button and TestFlight dialog are
+  visible, and closing Settings retains shutter readiness, native preview
+  readiness, and the same preview attachment count.
+- Rebuilt the normal `lib/main.dart` profile entry point after testing, verified
+  the Alayna profile, and installed/launched `1.0.1 (14)` as Dali Cam. The manual
+  signing pass uses `IPHONEOS_DEPLOYMENT_TARGET=17.0` to align generated packages
+  with the app's existing minimum.
+- This is a local device build; the TestFlight release remains `1.0.1 (13)`.
