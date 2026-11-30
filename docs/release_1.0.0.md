@@ -398,3 +398,8 @@ identity and icon so development builds can coexist with production installs.
 - Flutter requests immersive mode where supported. Android targets 35/36 have
   system-bar restrictions; app controls still toggle. Build 20 is local to the
   connected phone; TestFlight remains 1.0.1 (13).
+- Physical iPhone test passed: three review-return cycles, each with two
+  full-screen enter/exit cycles. Review controls hide/restore and the photo
+  viewport expands. The same UiKitView remains attached throughout; native
+  attachment count stays at one, preview/session remain active, and returns
+  take 173–187 ms. Rebuild the normal `lib/main.dart` entry point for handoff.
