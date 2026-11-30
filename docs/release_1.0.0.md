@@ -403,3 +403,28 @@ identity and icon so development builds can coexist with production installs.
   viewport expands. The same UiKitView remains attached throughout; native
   attachment count stays at one, preview/session remain active, and returns
   take 173–187 ms. Rebuild the normal `lib/main.dart` entry point for handoff.
+
+## Build 20 internal TestFlight readiness — November 30, 2026
+
+- Release `lib/main.dart` build, Xcode archive and App Store Connect export all
+  succeeded from source `8e117b6`. Apple server-side package validation reports
+  VERIFY SUCCEEDED with no errors. The package is prepared; it is not uploaded.
+- Verified Dali Cam, `com.dalifin.camera`, version `1.0.1 (20)`, production team,
+  valid signature and no development/debug entitlement. Release AOT excludes
+  integration-test markers; the removed purchase SDK is absent from the bundle.
+- Regression evidence: 112 Flutter tests, clean analyzer, physical full-screen
+  and three review-return cycles with one active native preview attachment.
+  Earlier feature checks covered actual free activation/persistence, example
+  galleries and live update checks on the connected iPhone.
+- Archive: `/tmp/dali-camera-1.0.1-build20.xcarchive`.
+- IPA: `/tmp/dali-camera-1.0.1-build20-export/dali_camera.ipa`.
+- IPA SHA-256: `2cb3e12743049f8a8f9dd5006e9334debc6a804aa2dccc6b607708828e5ad9ba`.
+- App Store Connect still lists internal `1.0.1 (13)`. The existing `cam testing`
+  internal group has automatic distribution enabled. An upload will distribute
+  the new build after processing/compliance; no new tester group is needed.
+  After upload, record export compliance, add What to Test notes, verify VALID
+  and IN_BETA_TESTING, then refresh/commit public beta update metadata using
+  `python3 tools/publish_beta_updates.py`.
+- Suggested What to Test: capture/save and review return; double-tap full screen
+  and pinch zoom; Guide > Example photos in all categories; free watermark
+  activation and relaunch persistence; TestFlight update-channel recognition.
