@@ -4,6 +4,7 @@ import 'capture_layout.dart';
 import 'capture_feedback.dart';
 import 'capture_result_preview.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 import 'package:dali_camera_core/dali_camera_core.dart';
 import 'package:flutter/material.dart';
@@ -99,6 +100,7 @@ class _CameraScreenState extends State<CameraScreen>
   String? reviewTool;
   bool reviewSaveChooserOpen = false;
   bool showReviewThumbnails = false;
+  bool reviewFullScreen = false;
   String? reviewBeautifierChoice;
   bool initialized = false;
   bool manualToolsVisible = false;
@@ -165,6 +167,10 @@ class _CameraScreenState extends State<CameraScreen>
   void refresh() {
     if (mounted) {
       setState(() {
+        if (!camera.reviewing && reviewFullScreen) {
+          reviewFullScreen = false;
+          unawaited(applyReviewSystemUi());
+        }
         if (!camera.manualWorkspace) manualToolsVisible = false;
         final source = camera.original?.id;
         final version = camera.selected?.id;
@@ -186,6 +192,7 @@ class _CameraScreenState extends State<CameraScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (reviewFullScreen) unawaited(applyReviewSystemUi());
       updateDisplayRotation();
       camera.foreground = true;
       if (initialized) camera.start();
@@ -200,6 +207,10 @@ class _CameraScreenState extends State<CameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     camera.removeListener(refresh);
+    if (reviewFullScreen) {
+      reviewFullScreen = false;
+      unawaited(applyReviewSystemUi());
+    }
     if (widget.controller == null) {
       camera.pause();
       camera.dispose();
@@ -211,26 +222,31 @@ class _CameraScreenState extends State<CameraScreen>
   Widget build(BuildContext context) {
     final current = MediaQuery.orientationOf(context);
     return Scaffold(
-      body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Preserve the native preview surface while reviewing a photo.
-            // Recreating it on return can stall even with a running session.
-            ExcludeSemantics(
-              excluding: camera.reviewing,
-              child: IgnorePointer(
-                ignoring: camera.reviewing,
-                child: live(current),
-              ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Keep the live preview's bounds and attachment stable under review.
+          ExcludeSemantics(
+            excluding: camera.reviewing,
+            child: IgnorePointer(
+              ignoring: camera.reviewing,
+              child: SafeArea(child: live(current)),
             ),
-            if (camera.reviewing)
-              Material(
-                color: Theme.of(context).scaffoldBackgroundColor,
+          ),
+          if (camera.reviewing)
+            Material(
+              color: reviewFullScreen
+                  ? Colors.black
+                  : Theme.of(context).scaffoldBackgroundColor,
+              child: SafeArea(
+                top: !reviewFullScreen,
+                bottom: !reviewFullScreen,
+                left: !reviewFullScreen,
+                right: !reviewFullScreen,
                 child: review(),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -1244,7 +1260,31 @@ class _CameraScreenState extends State<CameraScreen>
     return true;
   }
 
+  Future<void> applyReviewSystemUi() async {
+    try {
+      await SystemChrome.setEnabledSystemUIMode(
+        reviewFullScreen
+            ? SystemUiMode.immersiveSticky
+            : SystemUiMode.edgeToEdge,
+      );
+    } on PlatformException {
+      // The photo can still fill the app viewport if system bars are enforced.
+    } on MissingPluginException {
+      // Widget tests and non-mobile hosts may not provide system UI controls.
+    }
+  }
+
+  void toggleReviewFullScreen() {
+    if (!camera.reviewing || camera.original == null) return;
+    setState(() => reviewFullScreen = !reviewFullScreen);
+    unawaited(applyReviewSystemUi());
+  }
+
   Future<void> backToCamera() async {
+    if (reviewFullScreen) {
+      toggleReviewFullScreen();
+      return;
+    }
     if (await leaveReviewEdits()) await camera.returnToCamera();
   }
 
@@ -1314,58 +1354,63 @@ class _CameraScreenState extends State<CameraScreen>
     },
     child: Column(
       children: [
-        SizedBox(
-          height: 52,
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Back to camera',
-                onPressed: backToCamera,
-                icon: const Icon(Icons.arrow_back),
-              ),
-              Expanded(
-                child: Text(
-                  camera.reviewTitle,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+        if (!reviewFullScreen)
+          SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back to camera',
+                  onPressed: backToCamera,
+                  icon: const Icon(Icons.arrow_back),
                 ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Photo options',
-                enabled: !camera.busy && !camera.reviewLoading,
-                onSelected: (value) async {
-                  if (!await leaveReviewEdits()) return;
-                  if (value == 'thumbnails') {
-                    setState(
-                      () => showReviewThumbnails = !showReviewThumbnails,
-                    );
-                    return;
-                  }
-                  if (value == 'library') await openPhotoLibrary();
-                  if (value == 'import') await choosePhotos();
-                  if (value == 'settings') await camera.host.openSettings();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'thumbnails',
-                    child: Text('Show or hide thumbnails'),
+                Expanded(
+                  child: Text(
+                    camera.reviewTitle,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  PopupMenuItem(
-                    value: 'library',
-                    child: Text('Open photo library'),
-                  ),
-                  PopupMenuItem(value: 'import', child: Text('Import photos')),
-                  PopupMenuItem(
-                    value: 'settings',
-                    child: Text('Photo access settings'),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Photo options',
+                  enabled: !camera.busy && !camera.reviewLoading,
+                  onSelected: (value) async {
+                    if (!await leaveReviewEdits()) return;
+                    if (value == 'thumbnails') {
+                      setState(
+                        () => showReviewThumbnails = !showReviewThumbnails,
+                      );
+                      return;
+                    }
+                    if (value == 'library') await openPhotoLibrary();
+                    if (value == 'import') await choosePhotos();
+                    if (value == 'settings') await camera.host.openSettings();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'thumbnails',
+                      child: Text('Show or hide thumbnails'),
+                    ),
+                    PopupMenuItem(
+                      value: 'library',
+                      child: Text('Open photo library'),
+                    ),
+                    PopupMenuItem(
+                      value: 'import',
+                      child: Text('Import photos'),
+                    ),
+                    PopupMenuItem(
+                      value: 'settings',
+                      child: Text('Photo access settings'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
         Expanded(
+          key: const Key('reviewImageArea'),
           child: camera.original == null || camera.selected == null
               ? Center(
                   child: Text(
@@ -1385,169 +1430,175 @@ class _CameraScreenState extends State<CameraScreen>
                       : 'after',
                   onSwipe: browseReview,
                   onZoom: () => camera.prepareReviewEdit(),
+                  onToggleFullScreen: toggleReviewFullScreen,
+                  fullScreen: reviewFullScreen,
                 ),
         ),
-        if (showReviewThumbnails &&
-            camera.reviewCount > 0 &&
-            reviewTool == null)
-          ReviewFilmstrip(
-            camera: camera,
-            onSelect: (index) async {
-              if (await leaveReviewEdits()) {
-                await camera.selectReviewPhoto(index);
-              }
-            },
-          ),
-        if (camera.busy || camera.reviewLoading)
-          const LinearProgressIndicator(minHeight: 2),
-        if (camera.message != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(
-              camera.message!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+        if (!reviewFullScreen) ...[
+          if (showReviewThumbnails &&
+              camera.reviewCount > 0 &&
+              reviewTool == null)
+            ReviewFilmstrip(
+              camera: camera,
+              onSelect: (index) async {
+                if (await leaveReviewEdits()) {
+                  await camera.selectReviewPhoto(index);
+                }
+              },
             ),
-          ),
-        if (camera.message?.contains('Try again') == true &&
-            !camera.reviewLoading)
-          TextButton(
-            onPressed: camera.retryReviewLoad,
-            child: const Text('Retry'),
-          ),
-        if (hasReviewEdits) reviewComparisonControls(),
-        if (reviewTool != null)
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight:
-                  MediaQuery.sizeOf(context).height *
-                  (MediaQuery.sizeOf(context).width >
-                          MediaQuery.sizeOf(context).height
-                      ? (reviewTool == 'menu' ? .35 : .25)
-                      : (reviewTool == 'menu' ? .54 : .32)),
+          if (camera.busy || camera.reviewLoading)
+            const LinearProgressIndicator(minHeight: 2),
+          if (camera.message != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Text(
+                camera.message!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 12),
-                    Expanded(
+          if (camera.message?.contains('Try again') == true &&
+              !camera.reviewLoading)
+            TextButton(
+              onPressed: camera.retryReviewLoad,
+              child: const Text('Retry'),
+            ),
+          if (hasReviewEdits) reviewComparisonControls(),
+          if (reviewTool != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight:
+                    MediaQuery.sizeOf(context).height *
+                    (MediaQuery.sizeOf(context).width >
+                            MediaQuery.sizeOf(context).height
+                        ? (reviewTool == 'menu' ? .35 : .25)
+                        : (reviewTool == 'menu' ? .54 : .32)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          {
+                            'menu': 'Edit photo',
+                            'auto': 'Auto',
+                            'enhance': 'General Enhancer',
+                            'filters': 'Filter',
+                            'beautifier': 'Beautifier',
+                            'edit': 'Crop and Edit',
+                          }[reviewTool]!,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close photo tools',
+                        onPressed: () => setState(() => reviewTool = null),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      key: ValueKey('reviewEditor_$reviewTool'),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: reviewEditor(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (reviewTool != null ||
+              hasReviewEdits ||
+              camera.original?.unsaved == true)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  TextButton(
+                    onPressed: camera.busy ? null : leaveReviewEdits,
+                    child: const Text('Cancel'),
+                  ),
+                  const Spacer(),
+                  if (hasReviewEdits || camera.original?.unsaved == true)
+                    FilledButton(
+                      key: const Key('saveReviewEdits'),
+                      onPressed: camera.busy ? null : saveReviewPhoto,
                       child: Text(
-                        {
-                          'menu': 'Edit photo',
-                          'auto': 'Auto',
-                          'enhance': 'General Enhancer',
-                          'filters': 'Filter',
-                          'beautifier': 'Beautifier',
-                          'edit': 'Crop and Edit',
-                        }[reviewTool]!,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        camera.original?.unsaved == true
+                            ? 'Retry save'
+                            : 'Save',
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Close photo tools',
-                      onPressed: () => setState(() => reviewTool = null),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    key: ValueKey('reviewEditor_$reviewTool'),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: reviewEditor(),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        if (reviewTool != null ||
-            hasReviewEdits ||
-            camera.original?.unsaved == true)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+          SizedBox(
+            height: 56,
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                TextButton(
-                  onPressed: camera.busy ? null : leaveReviewEdits,
-                  child: const Text('Cancel'),
+                IconButton(
+                  tooltip: 'Share',
+                  onPressed:
+                      camera.busy ||
+                          camera.reviewLoading ||
+                          camera.original == null
+                      ? null
+                      : () => camera.shareReviewPhoto(originalView: compare),
+                  icon: const Icon(Icons.ios_share),
                 ),
-                const Spacer(),
-                if (hasReviewEdits || camera.original?.unsaved == true)
-                  FilledButton(
-                    key: const Key('saveReviewEdits'),
-                    onPressed: camera.busy ? null : saveReviewPhoto,
-                    child: Text(
-                      camera.original?.unsaved == true ? 'Retry save' : 'Save',
-                    ),
+                IconButton(
+                  tooltip: camera.reviewInfo?['favoriteSupported'] == true
+                      ? 'Favorite'
+                      : 'Favorite unavailable for this photo',
+                  onPressed:
+                      camera.busy ||
+                          camera.reviewLoading ||
+                          camera.reviewInfo?['favoriteSupported'] != true
+                      ? null
+                      : camera.toggleFavorite,
+                  icon: Icon(
+                    camera.reviewInfo?['favorite'] == true
+                        ? Icons.favorite
+                        : Icons.favorite_border,
                   ),
+                ),
+                IconButton(
+                  key: const Key('reviewEnhanceButton'),
+                  tooltip: 'Edit',
+                  onPressed:
+                      camera.busy ||
+                          camera.reviewLoading ||
+                          camera.original == null
+                      ? null
+                      : () => openReviewTool('menu'),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Info',
+                  onPressed: camera.original == null ? null : showPhotoInfo,
+                  icon: const Icon(Icons.info_outline),
+                ),
+                IconButton(
+                  tooltip: camera.original?.unsaved == true
+                      ? 'Discard unsaved photo'
+                      : 'Delete',
+                  onPressed:
+                      camera.busy ||
+                          camera.reviewLoading ||
+                          (camera.reviewAssetId == null &&
+                              camera.original?.unsaved != true)
+                      ? null
+                      : deletePhoto,
+                  icon: const Icon(Icons.delete_outline),
+                ),
               ],
             ),
           ),
-        SizedBox(
-          height: 56,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(
-                tooltip: 'Share',
-                onPressed:
-                    camera.busy ||
-                        camera.reviewLoading ||
-                        camera.original == null
-                    ? null
-                    : () => camera.shareReviewPhoto(originalView: compare),
-                icon: const Icon(Icons.ios_share),
-              ),
-              IconButton(
-                tooltip: camera.reviewInfo?['favoriteSupported'] == true
-                    ? 'Favorite'
-                    : 'Favorite unavailable for this photo',
-                onPressed:
-                    camera.busy ||
-                        camera.reviewLoading ||
-                        camera.reviewInfo?['favoriteSupported'] != true
-                    ? null
-                    : camera.toggleFavorite,
-                icon: Icon(
-                  camera.reviewInfo?['favorite'] == true
-                      ? Icons.favorite
-                      : Icons.favorite_border,
-                ),
-              ),
-              IconButton(
-                key: const Key('reviewEnhanceButton'),
-                tooltip: 'Edit',
-                onPressed:
-                    camera.busy ||
-                        camera.reviewLoading ||
-                        camera.original == null
-                    ? null
-                    : () => openReviewTool('menu'),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: 'Info',
-                onPressed: camera.original == null ? null : showPhotoInfo,
-                icon: const Icon(Icons.info_outline),
-              ),
-              IconButton(
-                tooltip: camera.original?.unsaved == true
-                    ? 'Discard unsaved photo'
-                    : 'Delete',
-                onPressed:
-                    camera.busy ||
-                        camera.reviewLoading ||
-                        (camera.reviewAssetId == null &&
-                            camera.original?.unsaved != true)
-                    ? null
-                    : deletePhoto,
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ],
-          ),
-        ),
+        ],
       ],
     ),
   );
@@ -2298,7 +2349,7 @@ class _CameraScreenState extends State<CameraScreen>
       title: const Text('Dali Camera Help'),
       content: const SingleChildScrollView(
         child: Text(
-          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nUse the quick buttons beside the preview to turn each configured effect on or off. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Effects and the Dali Cam signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Pinch or double-tap to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Photo location is optional under Photos. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
+          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nUse the quick buttons beside the preview to turn each configured effect on or off. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Effects and the Dali Cam signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Photo location is optional under Photos. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
         ),
       ),
       actions: [

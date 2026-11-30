@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 class ReviewPhotoViewer extends StatefulWidget {
   const ReviewPhotoViewer({
@@ -9,17 +10,21 @@ class ReviewPhotoViewer extends StatefulWidget {
     required this.mode,
     required this.onSwipe,
     required this.onZoom,
+    required this.onToggleFullScreen,
+    this.fullScreen = false,
   });
   final String before, after, mode;
   final ValueChanged<int> onSwipe;
   final VoidCallback onZoom;
+  final VoidCallback onToggleFullScreen;
+  final bool fullScreen;
   @override
   State<ReviewPhotoViewer> createState() => _ReviewPhotoViewerState();
 }
 
 class _ReviewPhotoViewerState extends State<ReviewPhotoViewer> {
   final transform = TransformationController();
-  Offset start = Offset.zero, end = Offset.zero, doubleTap = Offset.zero;
+  Offset start = Offset.zero, end = Offset.zero;
   bool zoomed = false, multiplePointers = false, startedZoomed = false;
   @override
   void dispose() {
@@ -28,57 +33,54 @@ class _ReviewPhotoViewerState extends State<ReviewPhotoViewer> {
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onDoubleTapDown: (details) => doubleTap = details.localPosition,
-    onDoubleTap: () {
-      if (zoomed) {
-        transform.value = Matrix4.identity();
-      } else {
-        widget.onZoom();
-        transform.value = Matrix4.identity()
-          ..translateByDouble(-doubleTap.dx * 2, -doubleTap.dy * 2, 0, 1)
-          ..scaleByDouble(3, 3, 1, 1);
-      }
-      setState(() => zoomed = !zoomed);
+  Widget build(BuildContext context) => Semantics(
+    customSemanticsActions: {
+      CustomSemanticsAction(
+        label: widget.fullScreen ? 'Exit full screen' : 'Enter full screen',
+      ): widget.onToggleFullScreen,
     },
-    child: InteractiveViewer(
-      transformationController: transform,
-      minScale: 1,
-      maxScale: 8,
-      panEnabled: zoomed,
-      onInteractionStart: (details) {
-        start = end = details.focalPoint;
-        multiplePointers = details.pointerCount > 1;
-        startedZoomed = zoomed;
-      },
-      onInteractionUpdate: (details) {
-        end = details.focalPoint;
-        multiplePointers |= details.pointerCount > 1;
-        final next = transform.value.getMaxScaleOnAxis() > 1.01;
-        if (next != zoomed) {
-          if (next) widget.onZoom();
-          setState(() => zoomed = next);
-        }
-      },
-      onInteractionEnd: (_) {
-        final delta = end - start;
-        if (!startedZoomed &&
-            !zoomed &&
-            !multiplePointers &&
-            delta.dx.abs() >= 60 &&
-            delta.dx.abs() > delta.dy.abs()) {
-          widget.onSwipe(delta.dx < 0 ? 1 : -1);
-        }
-      },
-      child: ReviewComparison(
-        before: widget.before,
-        after: widget.after,
-        mode: widget.mode,
-        cacheWidth: zoomed
-            ? null
-            : (MediaQuery.sizeOf(context).width *
-                      MediaQuery.devicePixelRatioOf(context))
-                  .ceil(),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: widget.onToggleFullScreen,
+      child: InteractiveViewer(
+        transformationController: transform,
+        minScale: 1,
+        maxScale: 8,
+        panEnabled: zoomed,
+        onInteractionStart: (details) {
+          start = end = details.focalPoint;
+          multiplePointers = details.pointerCount > 1;
+          startedZoomed = zoomed;
+        },
+        onInteractionUpdate: (details) {
+          end = details.focalPoint;
+          multiplePointers |= details.pointerCount > 1;
+          final next = transform.value.getMaxScaleOnAxis() > 1.01;
+          if (next != zoomed) {
+            if (next) widget.onZoom();
+            setState(() => zoomed = next);
+          }
+        },
+        onInteractionEnd: (_) {
+          final delta = end - start;
+          if (!startedZoomed &&
+              !zoomed &&
+              !multiplePointers &&
+              delta.dx.abs() >= 60 &&
+              delta.dx.abs() > delta.dy.abs()) {
+            widget.onSwipe(delta.dx < 0 ? 1 : -1);
+          }
+        },
+        child: ReviewComparison(
+          before: widget.before,
+          after: widget.after,
+          mode: widget.mode,
+          cacheWidth: zoomed
+              ? null
+              : (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .ceil(),
+        ),
       ),
     ),
   );

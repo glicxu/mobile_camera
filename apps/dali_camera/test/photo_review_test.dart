@@ -206,6 +206,90 @@ void main() {
     },
   );
 
+  for (final size in [const Size(390, 844), const Size(844, 390)]) {
+    testWidgets(
+      'Double tap toggles photo full screen and restores controls at $size',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.view.padding = size.width > size.height
+            ? const FakeViewPadding(left: 44, right: 44, bottom: 21)
+            : const FakeViewPadding(top: 44, bottom: 34);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
+        final host = FakeHost();
+        final camera = CameraController(host: host, register: false);
+        await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
+        await tester.pumpAndSettle();
+        camera.watermark = false;
+        await camera.capturePhoto(review: false);
+        await camera.openLatest();
+        await tester.pumpAndSettle();
+        final viewer = find.byType(ReviewPhotoViewer);
+        final initialBounds = tester.getRect(viewer);
+        final photo = camera.selected!.id;
+        final starts = host.starts;
+        for (var cycle = 0; cycle < 2; cycle++) {
+          await tester.tap(viewer);
+          await tester.pump(const Duration(milliseconds: 60));
+          await tester.tap(viewer);
+          await tester.pumpAndSettle();
+          expect(tester.widget<ReviewPhotoViewer>(viewer).fullScreen, isTrue);
+          expect(find.byTooltip('Share'), findsNothing);
+          expect(find.byTooltip('Back to camera'), findsNothing);
+          expect(tester.getRect(viewer), Offset.zero & size);
+          expect(camera.selected!.id, photo);
+          expect(
+            host.analyses,
+            0,
+            reason: 'Double tapping must not start zoom/edit loading',
+          );
+          final interaction = tester.widget<InteractiveViewer>(
+            find.descendant(
+              of: viewer,
+              matching: find.byType(InteractiveViewer),
+            ),
+          );
+          expect(
+            interaction.transformationController!.value.getMaxScaleOnAxis(),
+            1,
+          );
+          await tester.tap(viewer);
+          await tester.pump(const Duration(milliseconds: 60));
+          await tester.tap(viewer);
+          await tester.pumpAndSettle();
+          expect(tester.widget<ReviewPhotoViewer>(viewer).fullScreen, isFalse);
+          expect(tester.getRect(viewer), initialBounds);
+          expect(find.byTooltip('Share'), findsOneWidget);
+          expect(find.byTooltip('Back to camera'), findsOneWidget);
+        }
+        await tester.tap(viewer);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(viewer);
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(camera.reviewing, isTrue);
+        expect(tester.widget<ReviewPhotoViewer>(viewer).fullScreen, isFalse);
+        await tester.tap(viewer);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(viewer);
+        await tester.pumpAndSettle();
+        await camera.returnToCamera();
+        await tester.pumpAndSettle();
+        expect(camera.canCapture, isTrue);
+        expect(host.starts, starts);
+        await camera.openLatest();
+        await tester.pumpAndSettle();
+        expect(tester.widget<ReviewPhotoViewer>(viewer).fullScreen, isFalse);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        camera.dispose();
+      },
+    );
+  }
+
   testWidgets('A zoomed pan does not change photos', (tester) async {
     var swipes = 0;
     await tester.pumpWidget(
@@ -217,6 +301,7 @@ void main() {
             mode: 'before',
             onSwipe: (_) => swipes++,
             onZoom: () {},
+            onToggleFullScreen: () {},
           ),
         ),
       ),
@@ -226,9 +311,18 @@ void main() {
     await tester.drag(viewer, const Offset(-120, 0));
     await tester.pumpAndSettle();
     expect(swipes, 1);
-    await tester.tap(viewer);
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.tap(viewer);
+    final center = tester.getCenter(viewer);
+    final first = await tester.startGesture(center - const Offset(20, 0));
+    final second = await tester.startGesture(
+      center + const Offset(20, 0),
+      pointer: 2,
+    );
+    await tester.pump();
+    await first.moveTo(center - const Offset(80, 0));
+    await second.moveTo(center + const Offset(80, 0));
+    await tester.pump();
+    await first.up();
+    await second.up();
     await tester.pumpAndSettle();
     await tester.drag(viewer, const Offset(-120, 0));
     await tester.pumpAndSettle();

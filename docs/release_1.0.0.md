@@ -379,3 +379,22 @@ identity and icon so development builds can coexist with production installs.
   reads it as enabled, and closing Settings leaves shutter/native preview ready
   with unchanged attachment count. The test restores the prior activation state.
   A fresh normal `lib/main.dart` build replaces the integration app for handoff.
+
+## Double-tap photo full screen — 1.0.1 (20)
+
+- Double-tapping the photo in review toggles a full-screen photo view and back.
+  Full screen hides review controls, thumbnails and editing panels, uses the
+  full viewport and requests immersive system UI. The same photo, comparison
+  selection and pinch transform stay mounted. Pinch zoom and photo swipes remain
+  supported; double-tap no longer triggers a three-times zoom or edit loading.
+- Back exits full screen before leaving review. Leaving review and disposing the
+  screen restore system UI; the next review starts with controls visible. Live
+  preview stays mounted beneath review with its own safe-area layout. Adds an
+  accessible Enter/Exit full screen action and updates Help's gesture wording.
+- 112 Flutter tests passed; static analysis reports no issues. New portrait and
+  landscape tests verify repeated toggles, full viewport sizing, restored
+  controls, unchanged photo/zoom, Back behavior and return-to-camera reset. The
+  zoomed-pan test now uses a real two-pointer pinch gesture.
+- Flutter requests immersive mode where supported. Android targets 35/36 have
+  system-bar restrictions; app controls still toggle. Build 20 is local to the
+  connected phone; TestFlight remains 1.0.1 (13).
