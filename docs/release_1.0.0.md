@@ -300,3 +300,16 @@ identity and icon so development builds can coexist with production installs.
   closing the result and Settings leaves shutter/preview ready with unchanged
   preview attachment count. Normal `lib/main.dart` build replaces the test app
   before device handoff. Build 15 is local; TestFlight remains build 13.
+
+## Update channel follows the installed distribution — 1.0.1 (16)
+
+- Beta checks now require the native distribution channel to report TestFlight.
+  Removed Dart's non-release override and the development-to-beta mapping.
+  Native debug builds and builds with an embedded provisioning profile report
+  development; development and App Store installs use production lookup.
+  Unknown distribution fails without assuming beta membership.
+- This detects the installed app's distribution, not Apple Account enrollment.
+  An enrolled tester running an App Store copy receives production update checks.
+  TestFlight still confirms access to specific internal/external releases.
+- 103 Flutter tests passed, including native-channel routing for TestFlight,
+  production, development and unknown sources. Static analysis reports no issues.

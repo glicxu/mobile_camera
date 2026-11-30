@@ -87,3 +87,7 @@ comparisons. The script uses local App Store Connect credentials; never include
 credentials in the manifest or app. Refresh after Apple makes a build available,
 not while it is processing or waiting for review. Internal-only releases must
 remain labelled internal. Production builds query Apple's public App Store API.
+
+Only TestFlight-distributed installs check beta metadata. App Store and manually
+installed development builds check the production store. Do not infer tester
+enrollment from Flutter debug/profile mode or a side-loaded development profile.

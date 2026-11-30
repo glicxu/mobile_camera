@@ -33,14 +33,22 @@ void main() {
         final distribution = await const MethodChannel(
           'dali/app-updates',
         ).invokeMethod<String>('distribution');
-        expect(distribution, anyOf('appstore', 'testflight', 'development'));
+        expect(
+          distribution,
+          'development',
+          reason:
+              'A manually signed device build must not imply TestFlight enrollment',
+        );
         await tester.tap(find.byKey(const Key('settingsButton')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('checkForUpdates')), findsOneWidget);
         await tester.tap(find.byKey(const Key('checkForUpdates')));
         await tester.pumpAndSettle();
         expect(find.text('You’re up to date'), findsOneWidget);
-        expect(find.textContaining('Latest published beta:'), findsOneWidget);
+        expect(
+          find.textContaining('Latest App Store version:'),
+          findsOneWidget,
+        );
         expect(find.text('Open TestFlight'), findsNothing);
         final info = await PackageInfo.fromPlatform();
         expect(

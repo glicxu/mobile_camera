@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dali_camera/app_updates.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -52,7 +53,14 @@ AppUpdateService publicStore({
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const distributionChannel = MethodChannel('dali/app-updates');
   setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(distributionChannel, (call) async {
+          expect(call.method, 'distribution');
+          return 'testflight';
+        });
     PackageInfo.setMockInitialValues(
       appName: 'Dali Cam',
       packageName: 'com.dalifin.camera',
@@ -103,7 +111,7 @@ void main() {
     });
   }
 
-  for (final distribution in ['testflight', 'development']) {
+  for (final distribution in ['testflight']) {
     test(
       '$distribution fetches beta metadata and compares build numbers',
       () async {
@@ -123,14 +131,75 @@ void main() {
     );
   }
 
-  test('Local iOS builds perform a real beta metadata check', () async {
-    final result = await AppUpdateService(
-      platform: TargetPlatform.iOS,
-      lookup: (_) async => betaVersions([beta('1.0.1', '13')]),
-    ).check(installed);
-    expect(result.title, 'You’re up to date');
-    expect(result.url, isNull);
-  });
+  test(
+    'Uses the native distribution channel even in non-release Dart builds',
+    () async {
+      final result = await AppUpdateService(
+        platform: TargetPlatform.iOS,
+        lookup: (_) async => betaVersions([beta('1.0.1', '13')]),
+      ).check(installed);
+      expect(result.title, 'You’re up to date');
+      expect(result.url, isNull);
+    },
+  );
+
+  test(
+    'Development installs check production without assuming beta enrollment',
+    () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            distributionChannel,
+            (_) async => 'development',
+          );
+      final result = await AppUpdateService(
+        platform: TargetPlatform.iOS,
+        lookup: (uri) async {
+          expect(uri.host, 'itunes.apple.com');
+          expect(uri, isNot(AppUpdateService.betaMetadataUrl));
+          return storeVersion('1.0.2');
+        },
+      ).check(installed);
+      expect(result.url, AppUpdateService.appStoreUrl);
+      expect(result.message, isNot(contains('TestFlight')));
+    },
+  );
+
+  test(
+    'Production installs use the native distribution and never request beta metadata',
+    () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            distributionChannel,
+            (_) async => 'appstore',
+          );
+      final result = await AppUpdateService(
+        platform: TargetPlatform.iOS,
+        lookup: (uri) async {
+          expect(uri.host, 'itunes.apple.com');
+          return storeVersion('1.0.1');
+        },
+      ).check(installed);
+      expect(result.message, contains('Latest App Store version'));
+      expect(result.message, isNot(contains('beta')));
+    },
+  );
+
+  test(
+    'Unknown distribution does not guess beta membership or report up to date',
+    () async {
+      for (final source in [null, 'unknown']) {
+        await expectLater(
+          AppUpdateService(
+            platform: TargetPlatform.iOS,
+            iosDistribution: () async => source,
+            lookup: (_) async =>
+                throw StateError('Must not query an unknown channel'),
+          ).check(installed),
+          throwsStateError,
+        );
+      }
+    },
+  );
 
   test(
     'Beta checks ignore older versions, lower builds and expired builds',

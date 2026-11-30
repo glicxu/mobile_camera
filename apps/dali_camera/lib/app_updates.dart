@@ -58,7 +58,6 @@ class AppUpdateService {
   final Future<bool> Function(Uri) openUrl;
 
   static Future<String?> _iosDistribution() async {
-    if (!kReleaseMode) return 'development';
     return const MethodChannel(
       'dali/app-updates',
     ).invokeMethod<String>('distribution');
@@ -103,10 +102,13 @@ class AppUpdateService {
       );
     }
     final distribution = await iosDistribution();
-    if (distribution == 'testflight' || distribution == 'development') {
+    if (distribution == 'testflight') {
       return _checkBeta(installed);
     }
-    if (distribution != 'appstore') throw StateError('Unknown update source');
+    // A side-loaded build does not establish TestFlight enrollment.
+    if (distribution != 'appstore' && distribution != 'development') {
+      throw StateError('Unknown update source');
+    }
     // Public lookup documented by Apple's iTunes Search API. No account or
     // developer credentials are sent from the app.
     final data = await lookup(

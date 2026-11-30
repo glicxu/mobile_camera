@@ -73,14 +73,25 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
         let updates = FlutterMethodChannel(name: "dali/app-updates", binaryMessenger: registrar.messenger())
         updates.setMethodCallHandler { call, reply in
             guard call.method == "distribution" else { reply(FlutterMethodNotImplemented); return }
+            #if DEBUG
+            reply("development")
+            #else
+            // iOS store-distributed copies are re-signed by Apple and do not
+            // carry our embedded development/ad-hoc profile. A sandbox receipt
+            // path alone can also occur on a directly installed build.
+            if Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") != nil {
+                reply("development")
+                return
+            }
             let receipt = Bundle.main.appStoreReceiptURL
             if receipt?.lastPathComponent == "sandboxReceipt" {
                 reply("testflight")
             } else if let receipt, FileManager.default.fileExists(atPath: receipt.path) {
                 reply("appstore")
             } else {
-                reply("development")
+                reply("unknown")
             }
+            #endif
         }
         let storage = FlutterMethodChannel(name: "dali/photo-storage", binaryMessenger: registrar.messenger())
         storage.setMethodCallHandler { [weak plugin] call, reply in
