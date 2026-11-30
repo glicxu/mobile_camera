@@ -333,3 +333,8 @@ identity and icon so development builds can coexist with production installs.
   all three categories with Guides off, views full examples and returns to a
   ready shutter, in portrait and landscape with doubled text size. The capture
   overlay test still verifies that tapping guidance does not change metering.
+- Physical iPhone regression passed: all three galleries expose thumbnails with
+  Guides off; each opens its full example. Returning leaves the shutter and
+  native preview ready with unchanged attachment count. The test restores the
+  user's Guides setting. Rebuilt normal `lib/main.dart` for device handoff as
+  local build 17; TestFlight remains 1.0.1 (13).
