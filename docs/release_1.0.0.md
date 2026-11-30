@@ -313,3 +313,10 @@ identity and icon so development builds can coexist with production installs.
   TestFlight still confirms access to specific internal/external releases.
 - 103 Flutter tests passed, including native-channel routing for TestFlight,
   production, development and unknown sources. Static analysis reports no issues.
+- Physical regression initially caught a sandbox receipt path on a directly
+  installed development build. Fixed native detection to check the embedded
+  development/ad-hoc profile before the sandbox path. Retest passed: native
+  distribution is development, Settings displays the live App Store version,
+  and shutter/native preview remain ready after closing Settings.
+- Rebuild normal `lib/main.dart` and install local build 16 after the test;
+  TestFlight release remains 1.0.1 (13).
