@@ -62,7 +62,9 @@ enum HiddenWatermark {
                 shouldInterpolate: true,
                 intent: .defaultIntent
               ) else { return image }
-        return UIImage(cgImage: output, scale: image.scale, orientation: .up)
+        // The watermark changes sensor pixels without rotating them. Retain the
+        // display transform so portrait captures and mirrored selfies stay upright.
+        return UIImage(cgImage: output, scale: image.scale, orientation: image.imageOrientation)
     }
 
     static func embed(data: Data) -> Data? {

@@ -482,3 +482,22 @@ identity and icon so development builds can coexist with production installs.
 - Check for updates from Settings.
 - Improved capture recovery, shutter readiness, and returns from photo review
   to the camera.
+
+## Build 21 portrait orientation fix — December 17, 2026
+
+- Invisible pixel watermarking preserves the captured UIImage orientation instead
+  of resetting sensor pixels to upright. Portrait photos and mirrored selfies
+  retain their display orientation through JPEG encoding, review, save and share.
+- Regression harness `tools/TestHiddenWatermarkOrientation.swift` passed for all
+  eight UIImage/JPEG orientations, displayed dimensions and watermark detection.
+  The corrected normal app was built, installed and launched on the connected
+  iPhone 13 Pro; physical portrait capture confirmation remains user validation.
+- Release `lib/main.dart` build, archive and App Store Connect export succeeded.
+  Verified Dali Cam, `com.dalifin.camera`, `1.0.1 (21)`, valid distribution signing
+  and no development/debug entitlement. Apple reports VERIFY SUCCEEDED and
+  UPLOAD SUCCEEDED with no errors.
+- Delivery ID: `296cbe15-0e7c-4eb5-9b6f-40905d24458b`.
+- Archive: `/tmp/dali-camera-1.0.1-build21.xcarchive`.
+- IPA: `/tmp/dali-camera-1.0.1-build21-export/dali_camera.ipa`.
+- IPA SHA-256: `0ceb8bdce1169ab070b64bbe52a0b58b468a8ece1a28397ee38883c0a4ce6238`.
+- Apple processing and internal TestFlight availability are pending confirmation.
