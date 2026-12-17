@@ -500,4 +500,7 @@ identity and icon so development builds can coexist with production installs.
 - Archive: `/tmp/dali-camera-1.0.1-build21.xcarchive`.
 - IPA: `/tmp/dali-camera-1.0.1-build21-export/dali_camera.ipa`.
 - IPA SHA-256: `0ceb8bdce1169ab070b64bbe52a0b58b468a8ece1a28397ee38883c0a4ce6238`.
-- Apple processing and internal TestFlight availability are pending confirmation.
+- Apple processing is VALID and internal TestFlight is IN_BETA_TESTING. Verified
+  the existing automatic `cam testing` group includes build 21. Saved English
+  What to Test notes and the no-non-exempt-encryption declaration. Refreshed
+  public beta metadata to internal `1.0.1 (21)`; external remains `1.0.0 (11)`.
