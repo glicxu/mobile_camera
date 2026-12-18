@@ -517,3 +517,16 @@ identity and icon so development builds can coexist with production installs.
 - External availability is awaiting Apple approval. Public beta metadata remains
   internal build 21 / external build 11 until Apple enables external testing.
   Refresh with `python3 tools/publish_beta_updates.py` after availability changes.
+
+## Build 21 internal tester access correction — December 17, 2026
+
+- Confirmed both requested Apple Accounts already have App Store Connect access
+  to Dali Cam. Added the account previously enrolled only as an external tester
+  to the existing internal `cam testing` group. Verified both requested accounts
+  are members and that the group includes build 21. The earlier internal tester
+  invitation remains unaccepted for the other account.
+- Inspected TestFlight on the connected iPhone 13 Pro: before the membership
+  correction it showed `1.0.0 (11)`; afterward it shows `1.0.1 (21)` with Update.
+  Left the update available for the user to install through TestFlight.
+- Refreshed beta metadata after the tester availability correction. Build 21
+  remains internal; external beta review is still pending.
