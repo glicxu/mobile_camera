@@ -504,3 +504,16 @@ identity and icon so development builds can coexist with production installs.
   the existing automatic `cam testing` group includes build 21. Saved English
   What to Test notes and the no-non-exempt-encryption declaration. Refreshed
   public beta metadata to internal `1.0.1 (21)`; external remains `1.0.0 (11)`.
+
+## Build 21 external TestFlight submission — December 17, 2026
+
+- Submitted `1.0.1 (21)` for Apple beta review. Apple confirms
+  `WAITING_FOR_REVIEW` / `WAITING_FOR_BETA_REVIEW`. Submission ID:
+  `296cbe15-0e7c-4eb5-9b6f-40905d24458b`.
+- Assigned build 21 to the existing `dali cam external` group with enrolled
+  testers (group `b158f158-17a3-40b0-b29e-d74caf5283b9`). Automatic tester
+  notification is enabled. Added reviewer instructions for free watermark
+  activation and portrait/landscape/selfie capture; retained review contacts.
+- External availability is awaiting Apple approval. Public beta metadata remains
+  internal build 21 / external build 11 until Apple enables external testing.
+  Refresh with `python3 tools/publish_beta_updates.py` after availability changes.
