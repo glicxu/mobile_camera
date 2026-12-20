@@ -530,3 +530,28 @@ identity and icon so development builds can coexist with production installs.
   Left the update available for the user to install through TestFlight.
 - Refreshed beta metadata after the tester availability correction. Build 21
   remains internal; external beta review is still pending.
+
+## Build 22 internal TestFlight release — December 20, 2026
+
+- Source `0113ffd` contains the voice lifecycle and capture recovery changes,
+  reversible photo output settings, and metadata preservation fixes.
+- The iPhone 13 Pro hardware run passed four voice starts with rapid toggles
+  and eight front/rear watermark mode capture cases. The user confirmed
+  spoken voice control, upright photos in both landscape directions, and manual
+  capture with microphone permission denied. Flutter reported 120 passing app
+  tests and a clean analyzer. GitHub Actions shared and Android build jobs
+  passed on the source commit (run 50643575858). Physical Android testing is
+  pending.
+- Built a fresh normal Release archive and verified App Store distribution
+  signature, bundle identity, version 1.0.1 (22), and absence of test markers.
+  Apple validated and accepted the upload with no errors.
+- Archive `/tmp/dali-reliability-22-20261220.xcarchive`. IPA
+  `/tmp/dali-reliability-22-20261220-export/dali_camera.ipa`.
+- IPA SHA-256 `401b081fae8f07c028ef0a99efe9a57b5f593c555d32c079659173f8e7abe79a`.
+  Delivery ID `29c6c315-12d0-4e95-9801-9b3dcdb473e7`.
+- Build 22 is VALID and IN_BETA_TESTING in the existing internal
+  `cam testing` group (three testers). Saved English What to Test and the
+  export compliance declaration. External state is READY_FOR_BETA_SUBMISSION.
+  Build 21 has cleared external review and is externally available.
+- Refreshed the beta update manifest to internal 1.0.1 (22) and external
+  1.0.1 (21).

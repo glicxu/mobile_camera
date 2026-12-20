@@ -59,6 +59,12 @@ The timing sample measures initialization within the test rather than process co
 
 The physical captures were private test photos discarded after validation. The synthetic processing test also passed its metadata and GPS preservation checks. The normal profile app was rebuilt from the updated source, signed with the dedicated iPhone development profile, installed and launched as Dali Cam Test 1.0.1 (22). Physical spoken-command recognition, permission denial and both landscape directions remain open, along with the Android compile and device run. The pending checks prevent treating the reliability milestone as fully validated. TestFlight remains at build 21.
 
+### December 20, 2026 · Internal reliability beta
+
+The iPhone user confirmed spoken voice commands, upright landscape captures in both directions, and regular shutter use with Microphone permission denied. Source 0113ffd passed the shared and Android compilation jobs in GitHub Actions run 50643575858. A fresh distribution build passed Apple's validation and is now available as internal TestFlight 1.0.1 (22). External TestFlight is 1.0.1 (21). See the [release record](release_1.0.0.md).
+
+The physical Android device run, ten cold launches per device, and physical Photos permission-denial recovery remain open. The initial compact Coach prototype can proceed as a separate change for a local pilot.
+
 ## A. Make capture dependable
 
 ### A1 · Establish a baseline and reproduce failures (1–2 days)
