@@ -65,6 +65,21 @@ The iPhone user confirmed spoken voice commands, upright landscape captures in b
 
 The physical Android device run, ten cold launches per device, and physical Photos permission-denial recovery remain open. The initial compact Coach prototype can proceed as a separate change for a local pilot.
 
+### December 20, 2026 · Compact Coach pilot
+
+Development build 1.0.1 (23) adds an opt-in **Compact Coach preview** under Settings > Coach. The existing Guide view is the default during the pilot. Turn on the preview, select Portrait or Person + Scene, then frame a person. Coach displays a single stable cue with a matching direction when available. Tap the cue for details. Ideas remains accessible even with Coach off. Other shooting situations retain the existing guidance presentation.
+
+The compact presentation uses the coaching engine's prioritized issues and a 400 ms stability interval for corrections, a 700 ms ready interval and a brief ready acknowledgment. Stale or lost subject evidence, orientation and configuration changes, review, capture and camera controls clear the cue. A mirrored front-camera edge correction uses neutral reframing language. The Coach on/off choice is retained separately from reference selection and the temporary details sheet. Optional capture diagnostics record the actual compact cue at the shutter.
+
+| Check | Result |
+|---|---|
+| App tests | 126 passed, including six new compact Coach tests |
+| Flutter analysis | Passed |
+| iPhone 13 Pro [device check](../apps/dali_camera/integration_test/compact_coach_device_test.dart) | Passed enabling the pilot, disabling Coach, opening and closing Ideas, and returning to a usable shutter. Native preview remained active with one attachment |
+| User experience pilot | Pending real portrait trials and photo preferences |
+
+Build 23 is a development preview. Build 22 remains the internal reliability beta. The next product decision is based on whether the compact cue helps people frame and capture a preferred photo within the B3 thresholds.
+
 ## A. Make capture dependable
 
 ### A1 · Establish a baseline and reproduce failures (1–2 days)

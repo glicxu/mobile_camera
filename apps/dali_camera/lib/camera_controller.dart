@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'watermark_identity.dart';
 import 'photo_storage.dart';
 import 'watermark_entitlement.dart';
+import 'compact_coach.dart';
 
 class CameraController extends ChangeNotifier implements CameraEvents {
   CameraController({
@@ -126,7 +127,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   String get effectiveShootingModeSummary => [
-    coachingEnabled ? activeShootingRecipe.coachingSummary : 'Coaching off',
+    isCoachingActive ? activeShootingRecipe.coachingSummary : 'Coaching off',
     effectiveFilterSummary,
     effectiveBeautifierSummary,
     effectiveDepth > 0 ? 'Blur $effectiveDepth' : 'Blur off',
@@ -276,6 +277,99 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   bool saveCaptureDebug = false;
   bool guidanceOverlayVisible = false;
   bool guidanceDetailsVisible = false;
+  bool compactCoachEnabled = false;
+  bool compactCoachActive = true;
+  final compactCoach = CompactCoach();
+  Timer? _compactCoachExpiry;
+  String? _lastCompactFrameId;
+
+  bool get guidanceShown =>
+      compactCoachEnabled ? compactCoachActive : guidanceOverlayVisible;
+  bool get compactCoachMode =>
+      compactCoachEnabled && activeSituation.supportsPoseGuidance;
+  bool get isCoachingActive =>
+      coachingEnabled && (!compactCoachEnabled || compactCoachActive);
+  Advice? get compactCue =>
+      compactCoachMode &&
+          compactCoachActive &&
+          coachingEnabled &&
+          canCapture &&
+          cameraError == null &&
+          analysisNotice == null
+      ? compactCoach.visible
+      : null;
+
+  Future<void> setCompactCoachEnabled(bool enabled) async {
+    compactCoachEnabled = enabled;
+    guidanceDetailsVisible = false;
+    _resetCompactCoach();
+    if (enabled && compactCoachActive && !coachingEnabled) {
+      setCoachingEnabled(true);
+    }
+    await persistSettings();
+  }
+
+  Future<void> toggleCompactCoach() async {
+    compactCoachActive = !compactCoachActive;
+    guidanceDetailsVisible = false;
+    _resetCompactCoach();
+    if (compactCoachActive && !coachingEnabled) setCoachingEnabled(true);
+    await persistSettings();
+  }
+
+  void _resetCompactCoach() {
+    _compactCoachExpiry?.cancel();
+    _lastCompactFrameId = null;
+    compactCoach.reset();
+  }
+
+  void _updateCompactCoach(NativeFrame packet, List<PhotoIssue> issues) {
+    if (!compactCoachMode || !compactCoachActive || !canCapture) {
+      _resetCompactCoach();
+      return;
+    }
+    final now = DateTime.now();
+    final frame = packet.frame;
+    final age = now.difference(frame.timestamp);
+    final person = packet.measurements.personBox;
+    if (age > CompactCoach.frameTimeout ||
+        age < const Duration(milliseconds: -500) ||
+        !frame.people.isUsable ||
+        person == null ||
+        person.confidence <= .45) {
+      _resetCompactCoach();
+      // A lost subject invalidates prior advice immediately.
+      return;
+    }
+    if (_lastCompactFrameId == frame.frameId) return;
+    _lastCompactFrameId = frame.frameId;
+    final issue = issues.where((issue) => issue.confidence > .45).firstOrNull;
+    if (issue == null &&
+        guidance.advice == null &&
+        (!frame.faces.isUsable ||
+            (packet.measurements.faceBox?.confidence ?? 0) <= .45 ||
+            person.confidence < .65)) {
+      _resetCompactCoach();
+      return;
+    }
+    final candidate = issue != null
+        ? CompactCoach.fromIssue(issue, mirrored: frame.mirrored)
+        : guidance.advice ??
+              const Advice(
+                type: 'ready',
+                recipient: 'Camera',
+                instruction: 'Framing looks good',
+                tone: AdviceTone.ready,
+              );
+    final context =
+        '${packet.configurationId}:${frame.displayRotationDegrees}:${frame.lensFacing}:${activeSituation.name}:${guidance.entry?.id}:${guidance.index}';
+    compactCoach.update(candidate, context, now);
+    _compactCoachExpiry?.cancel();
+    _compactCoachExpiry = Timer(CompactCoach.frameTimeout - age, () {
+      _resetCompactCoach();
+      notifyListeners();
+    });
+  }
 
   Future<void> setSaveCaptureDebug(bool enabled) async {
     if (busy) return;
@@ -370,7 +464,10 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     );
   }
 
-  String? _captureDebugMetadata(String? watermarkIdentity) {
+  String? _captureDebugMetadata(
+    String? watermarkIdentity, {
+    Advice? compactAdvice,
+  }) {
     final hiddenMark = metadataHiddenWatermarkEnabled
         ? watermarkIdentity
         : null;
@@ -384,10 +481,13 @@ class CameraController extends ChangeNotifier implements CameraEvents {
               'pixelWatermarkPayload': ?pixelPayload,
             });
     }
-    final currentAdvice = contextualGuidance?.advice ?? advice;
+    final effectiveCoachingEnabled = isCoachingActive;
+    final currentAdvice = compactCoachMode
+        ? compactAdvice
+        : contextualGuidance?.advice ?? advice;
     final visible =
-        coachingEnabled &&
-        guidanceOverlayVisible &&
+        effectiveCoachingEnabled &&
+        (compactCoachMode ? compactAdvice != null : guidanceShown) &&
         countdown == 0 &&
         !bursting;
     return jsonEncode({
@@ -400,15 +500,17 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       'resolvedSituation': activeSituation.name,
       'frontCamera': front,
       'zoom': snapshot?.currentZoom,
-      'coachingEnabled': coachingEnabled,
+      'coachingEnabled': effectiveCoachingEnabled,
       'guidanceVisible': visible,
       'guidanceDetailsVisible': visible && guidanceDetailsVisible,
-      'instructionShown': visible ? currentAdvice.instruction : null,
-      'computedInstruction': coachingEnabled ? currentAdvice.instruction : null,
-      'instructionType': coachingEnabled ? currentAdvice.type : null,
-      'recipient': coachingEnabled ? currentAdvice.recipient : null,
-      'tone': coachingEnabled ? currentAdvice.tone.name : null,
-      'detail': coachingEnabled
+      'instructionShown': visible ? currentAdvice?.instruction : null,
+      'computedInstruction': effectiveCoachingEnabled
+          ? currentAdvice?.instruction
+          : null,
+      'instructionType': effectiveCoachingEnabled ? currentAdvice?.type : null,
+      'recipient': effectiveCoachingEnabled ? currentAdvice?.recipient : null,
+      'tone': effectiveCoachingEnabled ? currentAdvice?.tone.name : null,
+      'detail': effectiveCoachingEnabled && !compactCoachMode
           ? contextualGuidance?.detail ?? guidanceDetail
           : null,
       if (guidance.entry != null)
@@ -1238,13 +1340,17 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   void setControlsPresented(bool value) {
     controlsPresented = value;
-    if (value) cancelSequence();
+    if (value) {
+      cancelSequence();
+      _resetCompactCoach();
+    }
     notifyListeners();
   }
 
   void setCoachingEnabled(bool enabled) {
     if (coachingEnabled == enabled) return;
     coachingEnabled = enabled;
+    _resetCompactCoach();
     engine.reset();
     landscapeInstruments.reset();
     landscapeCreativeCoach.reset();
@@ -1270,7 +1376,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       cameraError ??
       message ??
       voiceNotice ??
-      (coachingEnabled ? analysisNotice : null);
+      (isCoachingActive ? analysisNotice : null);
   double aspectRatio = 0.75;
   Map<String, dynamic>? lastFrame;
   Advice advice = const Advice(
@@ -1329,6 +1435,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   Future<void> start() async {
     if (starting || reviewing || !foreground || busy) return;
     starting = true;
+    _resetCompactCoach();
     cameraError = null;
     analysisNotice = null;
     lastFrame = null;
@@ -1371,6 +1478,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Future<void> pause() async {
+    _resetCompactCoach();
     _voiceRequest++;
     cancelSequence();
     snapshot = null;
@@ -1389,6 +1497,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Future<void> _pauseForReview() async {
+    _resetCompactCoach();
     _voiceRequest++;
     cancelSequence();
     try {
@@ -1410,6 +1519,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     bool fromSequence = false,
   }) async {
     if (fromSequence ? !_captureReady : !canCapture) return;
+    final cueAtShutter = compactCue;
+    _resetCompactCoach();
     busy = true;
     takingPhoto = true;
     _capturePreviewTimer?.cancel();
@@ -1437,7 +1548,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       final prior = selected;
       original = await host.capture(
         shutterSound,
-        _captureDebugMetadata(watermarkIdentity),
+        _captureDebugMetadata(watermarkIdentity, compactAdvice: cueAtShutter),
       );
       recordStage('camera');
       takingPhoto = false;
@@ -2290,6 +2401,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       voicePhrase = prefs.getString('voicePhrase') ?? '';
       voicePreferred = prefs.getBool('voicePreferred') ?? false;
       guidesEnabled = prefs.getBool('guidesEnabled') ?? false;
+      compactCoachEnabled = prefs.getBool('compactCoachEnabled') ?? false;
+      compactCoachActive = prefs.getBool('compactCoachActive') ?? true;
       final savedFilterValue = prefs.getString('filter') ?? 'auto';
       final savedFilter = savedFilterValue == 'blueSky'
           ? 'natural'
@@ -2484,6 +2597,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       await prefs.setString('voicePhrase', voicePhrase);
       await prefs.setBool('voicePreferred', voicePreferred);
       await prefs.setBool('guidesEnabled', guidesEnabled);
+      await prefs.setBool('compactCoachEnabled', compactCoachEnabled);
+      await prefs.setBool('compactCoachActive', compactCoachActive);
       await prefs.setBool('watermark', watermark);
       await prefs.setString('customStyle', jsonEncode(customStyle));
       await prefs.setString('beautifier', beautifier);
@@ -2554,6 +2669,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   void choose(CatalogEntry? entry) {
+    _resetCompactCoach();
     cancelSequence();
     guidanceDetail = '';
     contextualGuidance = null;
@@ -2589,6 +2705,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   void next() {
     if (!canAdvanceGuidance) return;
+    _resetCompactCoach();
     guidance.advance();
     engine.reset();
     advice = guidance.advice ?? advice;
@@ -2903,7 +3020,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           _refreshAppliedModeDefaults();
         }
       }
-      if (!coachingEnabled) {
+      if (!isCoachingActive) {
+        _resetCompactCoach();
         notifyListeners();
         return;
       }
@@ -2951,8 +3069,10 @@ class CameraController extends ChangeNotifier implements CameraEvents {
                       data['faceStatus'] == 'unavailable'),
             )
             .toList();
+        final prioritizedIssues = guidance.prioritize(issues);
+        _updateCompactCoach(packet, prioritizedIssues);
         advice = engine.selectAdvice(
-          guidance.prioritize(issues),
+          prioritizedIssues,
           fallback: guidance.advice,
           minimumAdviceSeconds:
               activeSituation == PhotographicSituation.portrait ? 3.0 : 1.5,
@@ -2975,6 +3095,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       }
       notifyListeners();
     } catch (e) {
+      _resetCompactCoach();
       debugPrint('Live analysis failed: $e');
       analysisNotice = 'Live coaching is temporarily unavailable.';
       notifyListeners();
@@ -2997,6 +3118,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   void error(String code, String value) {
     debugPrint('Camera event $code: $value');
     if (code == 'analysis') {
+      _resetCompactCoach();
       analysisNotice = 'Live coaching is temporarily unavailable.';
     } else if (code == 'speech') {
       if (!voicePreferred) return;
@@ -3129,6 +3251,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   @override
   void dispose() {
+    _resetCompactCoach();
     _voiceRequest++;
     cancelSequence();
     _capturePreviewTimer?.cancel();
