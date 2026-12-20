@@ -123,9 +123,7 @@ class CaptureStyleControls extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.all(12),
         child: Text(
-          camera.compactCoachEnabled
-              ? 'Choose Auto or Custom here. Use Style to turn the configured filter on or off.'
-              : 'Choose Auto or Custom here. Use the Filters quick button on the camera screen to turn the configured filter on or off.',
+          'Choose Auto or Custom here. Use Style to turn the configured filter on or off.',
         ),
       ),
       Wrap(

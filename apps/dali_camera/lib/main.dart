@@ -27,8 +27,6 @@ import 'live_guidance.dart';
 import 'landscape_instruments.dart';
 import 'app_settings.dart';
 import 'camera_tutorial.dart';
-import 'beautifier_quick_sheet.dart';
-import 'filter_quick_sheet.dart';
 import 'style_sheet.dart';
 import 'guided_shot.dart';
 import 'guided_shot_widgets.dart';
@@ -391,51 +389,36 @@ class _CameraScreenState extends State<CameraScreen>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    if (camera.compactCoachEnabled)
-                      HeaderAction(
-                        key: const Key('compactIdeasButton'),
-                        tooltip: 'Ideas',
-                        size: 52,
-                        radius: 10,
-                        onPressed: () => cameraSheet(examplePhotos),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.photo_library_outlined, size: 20),
-                            Text(
-                              'Ideas',
-                              textScaler: TextScaler.noScaling,
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
+                    HeaderAction(
+                      key: const Key('compactIdeasButton'),
+                      tooltip: 'Ideas',
+                      size: 52,
+                      radius: 10,
+                      onPressed: () => cameraSheet(examplePhotos),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.photo_library_outlined, size: 20),
+                          Text(
+                            'Ideas',
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
+                    ),
                     HeaderAction(
                       key: const Key('coachingToggle'),
-                      tooltip: camera.compactCoachEnabled
-                          ? (camera.compactCoachActive
-                                ? 'Turn Coach off'
-                                : 'Turn Coach on')
-                          : (camera.guidanceShown
-                                ? 'Close guidance'
-                                : 'Open guidance'),
+                      tooltip: camera.compactCoachActive
+                          ? 'Turn Coach off'
+                          : 'Turn Coach on',
                       size: 52,
                       radius: 10,
                       selected: camera.guidanceShown,
-                      onPressed: camera.compactCoachEnabled
-                          ? camera.toggleCompactCoach
-                          : () => setState(() {
-                              camera.guidanceOverlayVisible =
-                                  !camera.guidanceOverlayVisible;
-                              camera.guidanceDetailsVisible = false;
-                              if (camera.guidanceOverlayVisible &&
-                                  !camera.coachingEnabled) {
-                                camera.setCoachingEnabled(true);
-                              }
-                            }),
+                      onPressed: camera.toggleCompactCoach,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -446,7 +429,7 @@ class _CameraScreenState extends State<CameraScreen>
                             size: 20,
                           ),
                           Text(
-                            camera.compactCoachEnabled ? 'Coach' : 'Guide',
+                            'Coach',
                             textScaler: TextScaler.noScaling,
                             style: const TextStyle(
                               fontSize: 9,
@@ -860,20 +843,9 @@ class _CameraScreenState extends State<CameraScreen>
                           borderRadius: BorderRadius.circular(12),
                           child: SingleChildScrollView(
                             child: ListTile(
-                              onTap: camera.compactCoachEnabled
-                                  ? () => cameraSheet(examplePhotos)
-                                  : () async {
-                                      await dismissCaptureHint();
-                                      if (mounted) {
-                                        await camera.setCompactCoachEnabled(
-                                          true,
-                                        );
-                                      }
-                                    },
-                              title: Text(
-                                camera.compactCoachEnabled
-                                    ? 'Open Ideas to try a reference photo.'
-                                    : 'Try the compact layout with Coach, Ideas and Style.',
+                              onTap: () => cameraSheet(examplePhotos),
+                              title: const Text(
+                                'Open Ideas to try a reference photo.',
                               ),
                               trailing: IconButton(
                                 tooltip: 'Dismiss camera tip',
@@ -987,13 +959,7 @@ class _CameraScreenState extends State<CameraScreen>
                                     ),
                                     IconButton(
                                       tooltip: 'Close guidance',
-                                      onPressed: camera.compactCoachEnabled
-                                          ? camera.toggleCompactCoach
-                                          : () => setState(
-                                              () =>
-                                                  camera.guidanceOverlayVisible =
-                                                      false,
-                                            ),
+                                      onPressed: camera.toggleCompactCoach,
                                       icon: const Icon(Icons.close),
                                     ),
                                   ],
@@ -1165,11 +1131,6 @@ class _CameraScreenState extends State<CameraScreen>
               child: CameraSelectionRow(
                 camera: camera,
                 showGuides: camera.guidanceShown && !camera.guidedShotActive,
-                onFilterLongPress: () =>
-                    cameraSheet(() => showFilterQuickSheet(context, camera)),
-                onBeautifierLongPress: () => cameraSheet(
-                  () => showBeautifierQuickSheet(context, camera),
-                ),
                 onStyle: () =>
                     cameraSheet(() => showStyleSheet(context, camera)),
               ),
@@ -2736,23 +2697,6 @@ class _CameraScreenState extends State<CameraScreen>
                           ],
                         ),
                         ExpansionTile(
-                          key: const Key('coachSettingsGroup'),
-                          title: const Text('Coach'),
-                          children: [
-                            SwitchListTile(
-                              key: const Key('compactCoachSetting'),
-                              title: const Text('Compact Coach preview'),
-                              subtitle: const Text(
-                                'Try one short live framing cue in Portrait and Person + Scene. Switch off to use the current Guide view.',
-                              ),
-                              value: camera.compactCoachEnabled,
-                              onChanged: camera.busy
-                                  ? null
-                                  : camera.setCompactCoachEnabled,
-                            ),
-                          ],
-                        ),
-                        ExpansionTile(
                           key: const Key('aboutSettingsGroup'),
                           title: const Text('About'),
                           children: [
@@ -2817,7 +2761,7 @@ class _CameraScreenState extends State<CameraScreen>
       title: const Text('Dali Camera Help'),
       content: const SingleChildScrollView(
         child: Text(
-          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Coach to turn framing cues on or off. Open Ideas to browse reference photos. In the classic layout, open Guide and tap Example photos. Tap a thumbnail for the full photo. You can browse with coaching off. Choose Try this shot on a guided example to follow its camera and posing steps. Use Next or Skip, and take a photo whenever ready. In review, Compare with reference offers Try again and Done. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nWith the compact Coach preview enabled, open Style for Filters and Beautifier, choose Off, Auto or Presets, or open Detailed adjustments. In the regular Guide view, use the individual quick buttons beside the preview. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. New installs use compact Coach. Switch layouts under Settings > Coach. In the compact layout, tap Coach to turn cues off and use Ideas to browse examples. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
+          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Coach to turn framing cues on or off. Open Ideas to browse reference photos. Tap a thumbnail for the full photo. You can browse with coaching off. Choose Try this shot on a guided example to follow its camera and posing steps. Use Next or Skip, and take a photo whenever ready. In review, Compare with reference offers Try again and Done. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nOpen Style for Filters and Beautifier, choose Off, Auto or Presets, or open Detailed adjustments. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. Tap Coach to turn cues off and use Ideas to browse examples. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
         ),
       ),
       actions: [

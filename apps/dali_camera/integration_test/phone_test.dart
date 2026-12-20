@@ -44,13 +44,13 @@ void main() {
           'Camera readiness: ${camera.cameraError}; ${camera.message}; starting=${camera.starting}; snapshot=${camera.snapshot?.ready}',
     );
     expect(find.byKey(const Key('shutter')), findsOneWidget);
-    // This regression exercises the classic Guide and individual effect controls.
-    // The compact layout has its own physical-device navigation test.
-    if (camera.compactCoachEnabled) {
-      addTearDown(() => camera.setCompactCoachEnabled(true));
-      await camera.setCompactCoachEnabled(false);
-      await tester.pump();
-    }
+    final savedCoachActive = camera.compactCoachActive;
+    addTearDown(() async {
+      if (camera.compactCoachActive != savedCoachActive) {
+        await camera.toggleCompactCoach();
+      }
+    });
+    if (camera.compactCoachActive) await camera.toggleCompactCoach();
     camera.setCoachingEnabled(false);
     await tester.pumpAndSettle();
     expect(camera.coachingEnabled, isFalse);
@@ -59,10 +59,10 @@ void main() {
     await tester.tap(find.byKey(const Key('coachingToggle')));
     await tester.pumpAndSettle();
     expect(camera.coachingEnabled, isTrue);
-    expect(camera.guidanceOverlayVisible, isTrue);
+    expect(camera.guidanceShown, isTrue);
     await tester.tap(find.byKey(const Key('coachingToggle')));
     await tester.pumpAndSettle();
-    expect(camera.guidanceOverlayVisible, isFalse);
+    expect(camera.guidanceShown, isFalse);
     await tester.tap(find.byKey(const Key('settingsButton')));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
@@ -133,6 +133,7 @@ void main() {
       closeTo(camera.aspectRatio, .01),
       reason: 'Overlay surface must match the complete oriented camera image',
     );
+    if (!camera.compactCoachActive) await camera.toggleCompactCoach();
     // Compare independent native use-case geometry, not one Flutter value twice.
     for (var i = 0; i < 80 && camera.lastFrame == null; i++) {
       await tester.pump(const Duration(milliseconds: 250));
@@ -188,7 +189,7 @@ void main() {
     // Pin the scene for this deterministic people-package navigation check.
     camera.setSituation(PhotographicSituation.personScene);
     await tester.pumpAndSettle();
-    if (!camera.guidanceOverlayVisible) {
+    if (!camera.guidanceShown) {
       await tester.tap(find.byKey(const Key('coachingToggle')));
       await tester.pumpAndSettle();
     }

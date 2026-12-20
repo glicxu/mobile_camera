@@ -34,34 +34,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test(
-    'Fresh installs use compact Coach and upgrades retain the classic layout',
-    () async {
-      for (final (stored, compact, active) in [
-        (<String, Object>{}, true, true),
-        (<String, Object>{'welcomeSeen': true}, false, true),
-        (<String, Object>{'compactCoachEnabled': false}, false, true),
-        (
-          <String, Object>{
-            'compactCoachEnabled': true,
-            'compactCoachActive': false,
-          },
-          true,
-          false,
-        ),
-      ]) {
-        SharedPreferences.setMockInitialValues(stored);
-        for (var launch = 0; launch < 2; launch++) {
-          final camera = CameraController(host: FakeHost());
-          await camera.initialize();
-          expect(camera.compactCoachEnabled, compact);
-          expect(camera.compactCoachActive, active);
-          camera.dispose();
-        }
-      }
-    },
-  );
-
   testWidgets(
     'First launch reaches shutter and suppresses the hint during a live cue',
     (tester) async {
@@ -99,21 +71,21 @@ void main() {
   );
 
   testWidgets(
-    'Returning users can switch layouts from the tip and keep Coach off',
+    'Upgrades from the classic layout open Ideas with Coach still off',
     (tester) async {
       SharedPreferences.setMockInitialValues({
         'welcomeSeen': true,
+        'compactCoachEnabled': false,
         'compactCoachActive': false,
       });
       final camera = CameraController(host: FakeHost());
       await tester.pumpWidget(DaliApp(controller: camera));
       await tester.pumpAndSettle();
-      expect(camera.compactCoachEnabled, false);
-      await tester.tap(
-        find.text('Try the compact layout with Coach, Ideas and Style.'),
-      );
+      expect(find.byKey(const Key('styleButton')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('compactIdeasButton')));
       await tester.pumpAndSettle();
-      expect(camera.compactCoachEnabled, true);
+      await tester.tap(find.byTooltip('Close example photos'));
+      await tester.pumpAndSettle();
       expect(camera.compactCoachActive, false);
       expect(camera.canCapture, true);
       expect(find.byTooltip('Dismiss camera tip'), findsNothing);
@@ -171,7 +143,6 @@ void main() {
       final camera = CameraController(host: host, register: false);
       await camera.initialize();
       camera.setSituation(PhotographicSituation.portrait);
-      await camera.setCompactCoachEnabled(true);
       var frameId = 0;
       void frame({
         double x = .01,
@@ -274,14 +245,12 @@ void main() {
   test('Compact preference and explicit Coach off survive relaunch', () async {
     final camera = CameraController(host: FakeHost());
     await camera.initialize();
-    await camera.setCompactCoachEnabled(true);
     await camera.toggleCompactCoach();
     expect(camera.compactCoachActive, isFalse);
     await camera.pause();
     camera.dispose();
     final restored = CameraController(host: FakeHost());
     await restored.initialize();
-    expect(restored.compactCoachEnabled, isTrue);
     expect(restored.compactCoachActive, isFalse);
     expect(restored.canCapture, isTrue);
     await restored.pause();
@@ -301,19 +270,6 @@ void main() {
         final camera = CameraController(host: FakeHost(), register: false)
           ..shootingMode = PhotographicSituation.portrait;
         await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('settingsButton')));
-        await tester.pumpAndSettle();
-        final coachSettings = find.byKey(const Key('coachSettingsGroup'));
-        await tester.ensureVisible(coachSettings);
-        await tester.tap(coachSettings);
-        await tester.pumpAndSettle();
-        final switcher = find.byKey(const Key('compactCoachSetting'));
-        await tester.ensureVisible(switcher);
-        await tester.tap(switcher);
-        await tester.pumpAndSettle();
-        expect(camera.compactCoachEnabled, isTrue);
-        await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         final now = DateTime.now();
         camera.compactCoach.update(

@@ -53,7 +53,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final host = FakeHost();
-      final camera = CameraController(host: host, register: false);
+      final camera = CameraController(host: host, register: false)
+        ..guidesEnabled = true
+        ..compactCoachActive = false;
       await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
       await tester.pumpAndSettle();
       final starts = host.starts;

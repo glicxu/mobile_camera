@@ -66,9 +66,7 @@ class PhotoEffectControls extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.all(8),
                 child: Text(
-                  camera.compactCoachEnabled
-                      ? 'Choose Auto or Custom here. Use Style to turn Beautifier on or off.'
-                      : 'Choose Auto or Custom here. Use the Beautifier quick button on the camera screen to turn it on or off.',
+                  'Choose Auto or Custom here. Use Style to turn Beautifier on or off.',
                 ),
               ),
               Wrap(

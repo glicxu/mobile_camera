@@ -276,18 +276,15 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   String watermarkOwnerId = _randomWatermarkToken(12);
   String watermarkPublicId = '';
   bool saveCaptureDebug = false;
-  bool guidanceOverlayVisible = false;
   bool guidanceDetailsVisible = false;
-  bool compactCoachEnabled = false;
   bool compactCoachActive = true;
   final compactCoach = CompactCoach();
   Timer? _compactCoachExpiry;
   String? _lastCompactFrameId;
 
-  bool get guidanceShown =>
-      compactCoachEnabled ? compactCoachActive : guidanceOverlayVisible;
+  bool get guidanceShown => compactCoachActive;
   bool get compactCoachMode =>
-      compactCoachEnabled && activeSituation.supportsPoseGuidance;
+      activeSituation.supportsPoseGuidance && !guidesEnabled;
   GuidedShotSession? guidedShot;
   final Map<String, GuidedShotAttempt> _guidedAttempts = {};
   bool get guidedShotActive => guidedShot != null;
@@ -370,8 +367,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     notifyListeners();
   }
 
-  bool get isCoachingActive =>
-      coachingEnabled && (!compactCoachEnabled || compactCoachActive);
+  bool get isCoachingActive => coachingEnabled && compactCoachActive;
   Advice? get compactCue =>
       !guidedShotActive &&
           compactCoachMode &&
@@ -382,16 +378,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           analysisNotice == null
       ? compactCoach.visible
       : null;
-
-  Future<void> setCompactCoachEnabled(bool enabled) async {
-    compactCoachEnabled = enabled;
-    guidanceDetailsVisible = false;
-    _resetCompactCoach();
-    if (enabled && compactCoachActive && !coachingEnabled) {
-      setCoachingEnabled(true);
-    }
-    await persistSettings();
-  }
 
   Future<void> toggleCompactCoach() async {
     compactCoachActive = !compactCoachActive;
@@ -2547,15 +2533,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     _privatePhotoHistoryRestored = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final returningInstall =
-          prefs.containsKey('watermarkOwnerId') ||
-          prefs.containsKey('welcomeSeen') ||
-          prefs.containsKey('photoOutputSettingsVersion');
-      final savedCompactLayout = prefs.getBool('compactCoachEnabled');
-      compactCoachEnabled = savedCompactLayout ?? !returningInstall;
-      if (savedCompactLayout == null) {
-        await prefs.setBool('compactCoachEnabled', compactCoachEnabled);
-      }
       await _loadPhotoOutputPreferences(prefs);
       final savedOwnerId = prefs.getString('watermarkOwnerId');
       if (savedOwnerId != null &&
@@ -2776,7 +2753,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       await prefs.setString('voicePhrase', voicePhrase);
       await prefs.setBool('voicePreferred', voicePreferred);
       await prefs.setBool('guidesEnabled', guidesEnabled);
-      await prefs.setBool('compactCoachEnabled', compactCoachEnabled);
       await prefs.setBool('compactCoachActive', compactCoachActive);
       await prefs.setBool('watermark', watermark);
       await prefs.setString('customStyle', jsonEncode(customStyle));

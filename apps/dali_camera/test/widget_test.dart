@@ -1010,10 +1010,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(camera.guidanceDetailsVisible, isFalse);
       expect(
-        find.byKey(const Key('examplePhotosButton')).hitTestable(),
+        find.byKey(const Key('compactIdeasButton')).hitTestable(),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const Key('examplePhotosButton')));
+      await tester.tap(find.byKey(const Key('compactIdeasButton')));
       await tester.pumpAndSettle();
       expect(find.byType(ExamplePhotos), findsOneWidget);
       for (final kind in ['pose', 'landscape', 'food']) {
@@ -1081,16 +1081,10 @@ void main() {
     await tester.tap(find.byKey(const Key('manualControlsButton')));
     await tester.pumpAndSettle();
     expect(find.byType(ManualPreviewControls), findsNothing);
-    expect(find.byKey(const Key('captureGuidanceOverlay')), findsNothing);
-    await tester.tap(find.byKey(const Key('coachingToggle')));
+    expect(find.byKey(const Key('styleButton')), findsOneWidget);
+    expect(find.byKey(const Key('compactIdeasButton')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('guidesToggle')));
     await tester.pumpAndSettle();
-    expect(camera.coachingEnabled, isTrue);
-    expect(find.byKey(const Key('situationMenu')), findsOneWidget);
-    expect(find.byKey(const Key('filterToggle')), findsOneWidget);
-    expect(find.byKey(const Key('beautifierToggle')), findsOneWidget);
-    expect(find.byKey(const Key('guidesToggle')), findsOneWidget);
-    expect(find.byKey(const Key('captureGuidanceOverlay')), findsOneWidget);
-    expect(find.byType(LiveGuidancePanel), findsNothing);
     expect(camera.canCapture, isTrue);
     await tester.tap(find.text('Examples and details'));
     await tester.pumpAndSettle();
@@ -1928,11 +1922,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byTooltip('Filters: Off'), findsOneWidget);
-    expect(find.byTooltip('Beautifier: Off'), findsOneWidget);
-    expect(find.text('Effects'), findsNothing);
-    await tester.tap(find.byKey(const Key('coachingToggle')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('styleButton')), findsOneWidget);
     expect(find.byTooltip('Guides: Off'), findsOneWidget);
     expect(find.text('Filters'), findsNothing);
     expect(find.text('Beautifier'), findsNothing);
@@ -1940,10 +1930,6 @@ void main() {
     expect(
       tester.widget<Icon>(find.byIcon(Icons.auto_mode)).color,
       Colors.white,
-    );
-    expect(
-      tester.widget<Icon>(find.byIcon(Icons.filter_alt_outlined)).color,
-      Colors.grey.shade500,
     );
     expect(camera.guidesEnabled, isFalse);
     await tester.tap(find.byKey(const Key('guidesToggle')));
@@ -2034,80 +2020,10 @@ void main() {
     expect(camera.guidance.entry, isNull);
     expect(find.byKey(const Key('packageGuideCarousel')), findsNothing);
 
-    await camera.selectFilterOff();
-    await tester.pump();
-    expect(camera.filterEnabled, isFalse);
-    await tester.tap(find.byKey(const Key('filterToggle')));
+    await tester.tap(find.byKey(const Key('styleButton')));
     await tester.pumpAndSettle();
-    expect(camera.filter, 'auto');
-    expect(camera.filterEnabled, isTrue);
-    expect(
-      tester.widget<Icon>(find.byIcon(Icons.filter_alt_outlined)).color,
-      Colors.greenAccent.shade400,
-    );
-    await tester.tap(find.byKey(const Key('filterToggle')));
-    await tester.pumpAndSettle();
-    expect(camera.filterEnabled, isFalse);
-
-    await tester.longPress(find.byKey(const Key('filterToggle')));
-    await tester.pumpAndSettle();
-    expect(find.text('Filters'), findsOneWidget);
-    expect(find.text('Auto'), findsOneWidget);
-    expect(find.text('Customize…'), findsOneWidget);
-    expect(find.text('Off'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('filterQuick_vivid')));
-    await tester.pumpAndSettle();
-    expect(camera.filterEnabled, isTrue);
-    expect(camera.filterMode, 'custom');
-    expect(camera.customFilter, 'vivid');
-    expect(camera.filter, 'vivid');
-
-    await tester.longPress(find.byKey(const Key('filterToggle')));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('filterQuickOff')));
-    await tester.tap(find.byKey(const Key('filterQuickOff')));
-    await tester.pumpAndSettle();
-    expect(camera.filterEnabled, isFalse);
-
-    expect(camera.beautifierEnabled, isFalse);
-    await tester.tap(find.byKey(const Key('beautifierToggle')));
-    await tester.pumpAndSettle();
-    expect(camera.beautifier, 'auto');
-    expect(camera.beautifierEnabled, isTrue);
-
-    await tester.longPress(find.byKey(const Key('beautifierToggle')));
-    await tester.pumpAndSettle();
-    expect(find.text('Portrait'), findsOneWidget);
-    expect(find.text('Landscape'), findsOneWidget);
-    expect(find.text('General Enhance'), findsNothing);
-    expect(find.text('Customize…'), findsNWidgets(2));
-    expect(find.text('Custom'), findsNothing);
-    await tester.tap(find.byKey(const Key('beautifierQuickportrait_Max')));
-    await tester.pumpAndSettle();
-    expect(camera.customBeautifier, 'portrait');
-    expect(camera.captureTreatments['portrait']!['preset'], 'Max');
-    expect(camera.captureTreatments['portrait']!['strength'], 4);
-    expect(camera.captureTreatments['portrait']!['flags'], {
-      'eyeEnlargement': true,
-      'lipPlumping': true,
-    });
-
-    await tester.longPress(find.byKey(const Key('beautifierToggle')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const Key('beautifierQuicklandscape_Dramatic')),
-    );
-    await tester.pumpAndSettle();
-    expect(camera.beautifier, 'custom');
-    expect(camera.customBeautifier, 'landscape');
-    expect(camera.captureTreatments['landscape']!['preset'], 'Dramatic');
-    expect(camera.captureTreatments['landscape']!['strength'], 4);
-
-    await tester.longPress(find.byKey(const Key('beautifierToggle')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('beautifierQuickOff')));
-    await tester.pumpAndSettle();
-    expect(camera.beautifierEnabled, isFalse);
+    expect(find.byKey(const Key('styleFilterSummary')), findsOneWidget);
+    expect(find.byKey(const Key('styleBeautySummary')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

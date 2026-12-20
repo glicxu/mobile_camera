@@ -25,7 +25,7 @@ void main() {
       camera.filter = 'off';
       await camera.setSaveCaptureDebug(true);
       await camera.setHiddenWatermarkMode('both');
-      camera.guidanceOverlayVisible = true;
+      camera.guidesEnabled = true;
       camera.advice = const Advice(
         type: 'move_left',
         recipient: 'Photographer',

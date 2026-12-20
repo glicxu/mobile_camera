@@ -12,7 +12,7 @@ const tutorialSteps = [
   ),
   (
     'Try a portrait reference',
-    'Open Ideas and choose Portrait. Tap a photo marked Guided shot, then Try this shot. Follow the camera and posing steps and take the photo whenever you are ready. In the classic layout, open Guide and choose Example photos.',
+    'Open Ideas and choose Portrait. Tap a photo marked Guided shot, then Try this shot. Follow the camera and posing steps and take the photo whenever you are ready.',
     Icons.accessibility_new,
     [
       'Tap the thumbnail to enlarge the reference',
@@ -33,7 +33,7 @@ const tutorialSteps = [
   ),
   (
     'Style before capture',
-    'Open Style to set Filters or Beautifier to Off, Auto, or a preset. Open Detailed adjustments to fine-tune the effect. In the classic layout, use the separate Filters and Beautifier controls.',
+    'Open Style to set Filters or Beautifier to Off, Auto, or a preset. Open Detailed adjustments to fine-tune the effect.',
     Icons.auto_awesome,
     ['Filters control color', 'Beautifier controls people or scenery'],
   ),

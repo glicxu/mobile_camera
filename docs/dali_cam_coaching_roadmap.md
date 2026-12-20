@@ -116,6 +116,10 @@ The [iOS timing probe](../apps/dali_camera/integration_test/cold_launch_probe.da
 
 Remaining device QA includes Android startup, capture/save timing, review return and JPEG output on a physical midrange Android phone, plus the full iPhone Photos-denial recovery journey and end-to-end orientation/output matrix. User evaluation covers B3, C2 discoverability and D2 photo preference after technical verification. Catalog expansion and personalization depend on those results.
 
+### December 20, 2026 · One camera layout, development build 27
+
+Compact is the camera layout for every installation, including upgrades from the classic layout. Coach keeps its saved On/Off state. Ideas opens the reference gallery, Style contains filter and beautifier choices, and Guides opens the situation-specific reference controls. The layout switch has been removed from Settings. For the user evaluation, compare Coach on and off within this layout.
+
 ## A. Make capture dependable
 
 ### A1 · Establish a baseline and reproduce failures (1–2 days)
@@ -163,7 +167,7 @@ Start by requiring a new correction to persist for 400 ms and a ready state for 
 
 ### B3 · Test the first shot before expanding (2–3 days)
 
-Recruit eight people who have not used Dali Cam. Give four the current experience first and four the prototype first. Use comparable portrait scenes, alternate the scenes between conditions and give no coaching about the UI. Ask everyone to take one posed portrait and one quick candid, then disable coaching and take another shot.
+Recruit eight people who have not used Dali Cam. Give four the compact layout with Coach on first and four the same layout with Coach off first. Use comparable portrait scenes, alternate the scenes between conditions and give no coaching about the UI. Ask everyone to take one posed portrait and one quick candid, then disable coaching and take another shot.
 
 | Question | Proposed pilot threshold |
 |---|---|
@@ -208,5 +212,5 @@ Offer an optional reference-versus-result view distinct from the existing edit c
 
 - For each candidate, record source revision, build number, device matrix, observed failures and pilot results. Run Flutter analysis and tests in the app and shared core, then the affected native and physical checks. Follow [device and distribution instructions](../AGENTS.md).
 - Compare against A1 on the same devices. Aim for median preview readiness under 1.5 seconds and median review return under 300 ms. Investigate a slowdown greater than 10% even when the target is met. Keep startup, recovery and shutter checks independent of coaching.
-- Begin with internal testers. Keep the previous presentation selectable during the pilot. If the new view blocks capture or repeatedly gives the wrong direction, revert the presentation while retaining reliability fixes. Refresh beta metadata only after the build is available to the relevant audience.
+- Begin with internal testers. Keep Coach On and Off available throughout the pilot. If the new view blocks capture or repeatedly gives the wrong direction, revert the presentation while retaining reliability fixes. Refresh beta metadata only after the build is available to the relevant audience.
 - Treat 99.9% successful saves and crash-free sessions as longer-term goals. Small pilots cannot establish these rates. Count confirmed saves separately from recovered photos, and document the denominator and coverage of any reliability report. No new remote analytics are required for the pilot.

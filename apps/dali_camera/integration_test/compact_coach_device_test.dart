@@ -46,19 +46,6 @@ void main() {
       }
       expect(initial['previewReady'], isTrue);
       final view = tester.element(find.byType(UiKitView));
-      await tester.tap(find.byKey(const Key('settingsButton')));
-      await tester.pumpAndSettle();
-      final group = find.byKey(const Key('coachSettingsGroup'));
-      await tester.ensureVisible(group);
-      await tester.tap(group);
-      await tester.pumpAndSettle();
-      final setting = find.byKey(const Key('compactCoachSetting'));
-      await tester.ensureVisible(setting);
-      await tester.tap(setting);
-      await tester.pumpAndSettle();
-      expect(camera.compactCoachEnabled, isTrue);
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
       expect(camera.canCapture, isTrue);
       expect(tester.element(find.byType(UiKitView)), same(view));
       await tester.tap(find.byKey(const Key('coachingToggle')));

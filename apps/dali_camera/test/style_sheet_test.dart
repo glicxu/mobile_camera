@@ -61,8 +61,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      final camera = CameraController(host: FakeHost(), register: false)
-        ..compactCoachEnabled = true;
+      final camera = CameraController(host: FakeHost(), register: false);
       await camera.selectFilterPreset('vivid');
       await camera.selectBeautifierPreset('portrait', 'Glam');
       await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
@@ -108,17 +107,25 @@ void main() {
       await tap('beautifierQuickportrait_Glam');
       expect(camera.beautifierMode, 'custom');
       expect(camera.captureTreatments['portrait']!['preset'], 'Glam');
+      await tap('styleBeautyPresets');
+      await tap('beautifierQuickportrait_Max');
+      expect(camera.captureTreatments['portrait']!['strength'], 4);
+      expect(camera.captureTreatments['portrait']!['flags'], {
+        'eyeEnlargement': true,
+        'lipPlumping': true,
+      });
+      await tap('styleBeautyPresets');
+      await tap('beautifierQuicklandscape_Dramatic');
+      expect(camera.customBeautifier, 'landscape');
+      expect(camera.captureTreatments['landscape']!['preset'], 'Dramatic');
+      expect(camera.captureTreatments['landscape']!['strength'], 4);
       await tap('styleAdvanced');
       expect(find.byKey(const Key('filterControlsGroup')), findsOneWidget);
       await tester.tap(find.byKey(const Key('styleDone')));
       await tester.pumpAndSettle();
       expect(camera.canCapture, isTrue);
       expect(find.byKey(const Key('shutter')).hitTestable(), findsOneWidget);
-      await camera.setCompactCoachEnabled(false);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('filterToggle')), findsOneWidget);
-      expect(find.byKey(const Key('beautifierToggle')), findsOneWidget);
-      expect(style, findsNothing);
+      expect(style, findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       camera.dispose();
