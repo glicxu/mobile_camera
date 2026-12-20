@@ -132,19 +132,21 @@ class SituationMenuButton extends StatelessWidget {
   }
 }
 
-/// Three compact effect shortcuts with a shared green-on / grey-off language.
+/// Effect shortcuts, or a single Style entry in the compact Coach pilot.
 class CameraSelectionRow extends StatelessWidget {
   const CameraSelectionRow({
     super.key,
     required this.camera,
     required this.onFilterLongPress,
     required this.onBeautifierLongPress,
+    required this.onStyle,
     this.showGuides = true,
   });
 
   final CameraController camera;
   final VoidCallback onFilterLongPress;
   final VoidCallback onBeautifierLongPress;
+  final VoidCallback onStyle;
   final bool showGuides;
 
   @override
@@ -152,24 +154,71 @@ class CameraSelectionRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        _EffectToggle(
-          key: const Key('filterToggle'),
-          title: 'Filters',
-          icon: Icons.filter_alt_outlined,
-          enabled: camera.filterEnabled,
-          busy: camera.busy,
-          onTap: camera.toggleFilter,
-          onLongPress: onFilterLongPress,
-        ),
-        _EffectToggle(
-          key: const Key('beautifierToggle'),
-          title: 'Beautifier',
-          icon: Icons.auto_awesome,
-          enabled: camera.beautifierEnabled,
-          busy: camera.busy,
-          onTap: camera.toggleBeautifier,
-          onLongPress: onBeautifierLongPress,
-        ),
+        if (camera.compactCoachEnabled)
+          Tooltip(
+            message:
+                'Style. ${camera.effectiveFilterSummary}. ${camera.effectiveBeautifierSummary}',
+            child: InkWell(
+              key: const Key('styleButton'),
+              borderRadius: BorderRadius.circular(24),
+              onTap: camera.busy ? null : onStyle,
+              child: UprightCaptureControl(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: camera.filterEnabled || camera.beautifierEnabled
+                          ? Colors.greenAccent.shade400
+                          : Colors.grey.shade500,
+                      width: 2,
+                    ),
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.tune, size: 20),
+                      SizedBox(
+                        height: 14,
+                        child: Center(
+                          child: Text(
+                            'Style',
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontSize: 10,
+                              height: 1.1,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        else ...[
+          _EffectToggle(
+            key: const Key('filterToggle'),
+            title: 'Filters',
+            icon: Icons.filter_alt_outlined,
+            enabled: camera.filterEnabled,
+            busy: camera.busy,
+            onTap: camera.toggleFilter,
+            onLongPress: onFilterLongPress,
+          ),
+          _EffectToggle(
+            key: const Key('beautifierToggle'),
+            title: 'Beautifier',
+            icon: Icons.auto_awesome,
+            enabled: camera.beautifierEnabled,
+            busy: camera.busy,
+            onTap: camera.toggleBeautifier,
+            onLongPress: onBeautifierLongPress,
+          ),
+        ],
         if (showGuides)
           _EffectToggle(
             key: const Key('guidesToggle'),

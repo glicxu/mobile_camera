@@ -727,6 +727,13 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     await persistSettings();
   }
 
+  Future<void> resetCaptureStyle() async {
+    useFilterMode('auto');
+    configureBeautifierMode('auto');
+    beautifier = 'auto';
+    await persistSettings();
+  }
+
   Future<void> selectBeautifierOff() async {
     beautifierSource = ShootingSettingSource.userOverride;
     beautifier = 'off';

@@ -120,10 +120,12 @@ class CaptureStyleControls extends StatelessWidget {
       'Applies a color look before the captured photo is saved.',
     ),
     children: [
-      const Padding(
-        padding: EdgeInsets.all(12),
+      Padding(
+        padding: const EdgeInsets.all(12),
         child: Text(
-          'Choose Auto or Custom here. Use the Filters quick button on the camera screen to turn the configured filter on or off.',
+          camera.compactCoachEnabled
+              ? 'Choose Auto or Custom here. Use Style to turn the configured filter on or off.'
+              : 'Choose Auto or Custom here. Use the Filters quick button on the camera screen to turn the configured filter on or off.',
         ),
       ),
       Wrap(

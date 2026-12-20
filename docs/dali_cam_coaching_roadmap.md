@@ -80,6 +80,14 @@ The compact presentation uses the coaching engine's prioritized issues and a 400
 
 Build 23 is a development preview. Build 22 remains the internal reliability beta. The next product decision is based on whether the compact cue helps people frame and capture a preferred photo within the B3 thresholds.
 
+### December 20, 2026 · Style pilot
+
+The first user reported that the compact Coach instructions were clear. Comparative photo preference and candid capture timing remain unmeasured.
+
+Development build 1.0.1 (24) adds a single Style entry when Compact Coach preview is enabled. It shows the current filter and beautifier, offers immediate Off and Auto choices for each, provides existing preset pickers and detailed adjustments, and can return both effects to Auto together without changing focus, shutter or other capture settings. Turning the compact preview off restores the individual quick buttons for comparison. Ideas and Coach remain independently accessible.
+
+The app suite passed all 129 tests, including Style selection, custom preference persistence, portrait and landscape large-text layouts, and returning to the shutter. The iPhone device check passed with Style and Ideas open/close, unchanged effect preferences when browsing, and a continuously active native preview with one attachment. Build 24 is a separate development pilot and TestFlight remains at build 22.
+
 ## A. Make capture dependable
 
 ### A1 · Establish a baseline and reproduce failures (1–2 days)

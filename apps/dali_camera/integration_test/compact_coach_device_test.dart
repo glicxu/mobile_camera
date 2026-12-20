@@ -66,6 +66,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(camera.compactCoachActive, isFalse);
       expect(camera.canCapture, isTrue);
+      final filter = camera.filter;
+      final beautifier = camera.beautifier;
+      await tester.tap(find.byKey(const Key('styleButton')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('styleFilterSummary')), findsOneWidget);
+      expect(find.byKey(const Key('styleBeautySummary')), findsOneWidget);
+      expect(camera.canCapture, isFalse);
+      await tester.tap(find.byKey(const Key('styleDone')));
+      await tester.pumpAndSettle();
+      expect(camera.filter, filter);
+      expect(camera.beautifier, beautifier);
+      expect(camera.canCapture, isTrue);
       await tester.tap(find.byKey(const Key('compactIdeasButton')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Close example photos'), findsOneWidget);
@@ -81,7 +93,7 @@ void main() {
       expect(camera.canCapture, isTrue);
       expect(find.byKey(const Key('shutter')).hitTestable(), findsOneWidget);
       debugPrint(
-        'COMPACT_COACH_DEVICE: PASS; native preview active, attachments=${after['attachments']}',
+        'COMPACT_COACH_STYLE_DEVICE: PASS; native preview active, attachments=${after['attachments']}',
       );
     } finally {
       await tester.pumpWidget(const SizedBox());

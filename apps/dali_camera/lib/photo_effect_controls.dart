@@ -16,11 +16,13 @@ class PhotoEffectControls extends StatelessWidget {
     this.review = false,
     this.allowedTreatments = const ['enhance', 'portrait', 'landscape'],
     this.showTreatmentSelector = true,
+    this.initiallyExpanded = false,
   });
   final CameraController camera;
   final bool review;
   final List<String> allowedTreatments;
   final bool showTreatmentSelector;
+  final bool initiallyExpanded;
   @override
   Widget build(BuildContext context) {
     final treatment = review ? camera.reviewTreatment : camera.customBeautifier;
@@ -55,16 +57,18 @@ class PhotoEffectControls extends StatelessWidget {
         ? camera.requestReviewTreatment(camera.reviewTreatment)
         : camera.persistSettings();
     return ExpansionTile(
-      initiallyExpanded: review,
+      initiallyExpanded: review || initiallyExpanded,
       title: Text(review ? 'Photo treatment' : 'Beautifier'),
       children: [
         if (!review)
           Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(8),
                 child: Text(
-                  'Choose Auto or Custom here. Use the Beautifier quick button on the camera screen to turn it on or off.',
+                  camera.compactCoachEnabled
+                      ? 'Choose Auto or Custom here. Use Style to turn Beautifier on or off.'
+                      : 'Choose Auto or Custom here. Use the Beautifier quick button on the camera screen to turn it on or off.',
                 ),
               ),
               Wrap(
