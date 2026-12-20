@@ -2547,6 +2547,15 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     _privatePhotoHistoryRestored = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final returningInstall =
+          prefs.containsKey('watermarkOwnerId') ||
+          prefs.containsKey('welcomeSeen') ||
+          prefs.containsKey('photoOutputSettingsVersion');
+      final savedCompactLayout = prefs.getBool('compactCoachEnabled');
+      compactCoachEnabled = savedCompactLayout ?? !returningInstall;
+      if (savedCompactLayout == null) {
+        await prefs.setBool('compactCoachEnabled', compactCoachEnabled);
+      }
       await _loadPhotoOutputPreferences(prefs);
       final savedOwnerId = prefs.getString('watermarkOwnerId');
       if (savedOwnerId != null &&
@@ -2572,7 +2581,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       voicePhrase = prefs.getString('voicePhrase') ?? '';
       voicePreferred = prefs.getBool('voicePreferred') ?? false;
       guidesEnabled = prefs.getBool('guidesEnabled') ?? false;
-      compactCoachEnabled = prefs.getBool('compactCoachEnabled') ?? false;
       compactCoachActive = prefs.getBool('compactCoachActive') ?? true;
       final savedFilterValue = prefs.getString('filter') ?? 'auto';
       final savedFilter = savedFilterValue == 'blueSky'

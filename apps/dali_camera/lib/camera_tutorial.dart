@@ -11,14 +11,17 @@ const tutorialSteps = [
     ],
   ),
   (
-    'Choose a posture package',
-    'Tap Guide, open Examples and details, then turn Guides on to browse packages in the overlay. Swipe between packages and tap a thumbnail to start its guidance. Auto follows the scene Dali detects.',
+    'Try a portrait reference',
+    'Open Ideas and choose Portrait. Tap a photo marked Guided shot, then Try this shot. Follow the camera and posing steps and take the photo whenever you are ready. In the classic layout, open Guide and choose Example photos.',
     Icons.accessibility_new,
-    ['11 posture packages', 'Tap a photo to select the pose'],
+    [
+      'Tap the thumbnail to enlarge the reference',
+      'Next or Skip advances a step',
+    ],
   ),
   (
     'Choose a landscape package',
-    'Choose Landscape, tap Guide, and open Examples and details. Turn Guides on to browse compositions. Swipe to a scene package and tap a composition. Use Next for its three steps while the level, stability, and exposure instruments remain visible.',
+    'Open Landscape in Ideas to browse compositions. Select Foreground trail to peak and tap Try this shot for guidance on where to place the path and the peak.',
     Icons.landscape,
     ['4 landscape packages', '24 three-step compositions'],
   ),
@@ -30,7 +33,7 @@ const tutorialSteps = [
   ),
   (
     'Style before capture',
-    'Tap Filters or Beautifier for quick on/off control. Long-press Beautifier to choose Auto, a Portrait preset, or a Landscape preset. Open Controls for individual fine-tuning.',
+    'Open Style to set Filters or Beautifier to Off, Auto, or a preset. Open Detailed adjustments to fine-tune the effect. In the classic layout, use the separate Filters and Beautifier controls.',
     Icons.auto_awesome,
     ['Filters control color', 'Beautifier controls people or scenery'],
   ),

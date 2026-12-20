@@ -34,9 +34,19 @@ void main() {
         ))!;
         originalGuides = camera.guidesEnabled;
         if (camera.guidesEnabled) camera.toggleGuides();
-        await tester.tap(find.byKey(const Key('coachingToggle')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('examplePhotosButton')));
+        if (!camera.compactCoachEnabled) {
+          await tester.tap(find.byKey(const Key('coachingToggle')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(
+          find.byKey(
+            Key(
+              camera.compactCoachEnabled
+                  ? 'compactIdeasButton'
+                  : 'examplePhotosButton',
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.byType(ExamplePhotos), findsOneWidget);
         for (final kind in ['pose', 'landscape', 'food']) {

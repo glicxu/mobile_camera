@@ -34,6 +34,94 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test(
+    'Fresh installs use compact Coach and upgrades retain the classic layout',
+    () async {
+      for (final (stored, compact, active) in [
+        (<String, Object>{}, true, true),
+        (<String, Object>{'welcomeSeen': true}, false, true),
+        (<String, Object>{'compactCoachEnabled': false}, false, true),
+        (
+          <String, Object>{
+            'compactCoachEnabled': true,
+            'compactCoachActive': false,
+          },
+          true,
+          false,
+        ),
+      ]) {
+        SharedPreferences.setMockInitialValues(stored);
+        for (var launch = 0; launch < 2; launch++) {
+          final camera = CameraController(host: FakeHost());
+          await camera.initialize();
+          expect(camera.compactCoachEnabled, compact);
+          expect(camera.compactCoachActive, active);
+          camera.dispose();
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'First launch reaches shutter and suppresses the hint during a live cue',
+    (tester) async {
+      final camera = CameraController(host: FakeHost());
+      await tester.pumpWidget(DaliApp(controller: camera));
+      await tester.pumpAndSettle();
+      final dismiss = find.byTooltip('Dismiss camera tip');
+      expect(camera.canCapture, isTrue);
+      expect(find.byKey(const Key('shutter')).hitTestable(), findsOneWidget);
+      expect(dismiss.hitTestable(), findsOneWidget);
+      final now = DateTime.now();
+      camera.compactCoach.update(
+        left,
+        'test',
+        now.subtract(const Duration(seconds: 1)),
+      );
+      camera.compactCoach.update(left, 'test', now);
+      camera.notifyListeners();
+      await tester.pump();
+      expect(find.byKey(const Key('compactCoachCue')), findsOneWidget);
+      expect(dismiss, findsNothing);
+      camera.compactCoach.reset();
+      camera.notifyListeners();
+      await tester.pump();
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      expect(dismiss, findsNothing);
+      expect(
+        (await SharedPreferences.getInstance()).getBool('captureHintDismissed'),
+        true,
+      );
+      await tester.pumpWidget(const SizedBox());
+      camera.dispose();
+    },
+  );
+
+  testWidgets(
+    'Returning users can switch layouts from the tip and keep Coach off',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'welcomeSeen': true,
+        'compactCoachActive': false,
+      });
+      final camera = CameraController(host: FakeHost());
+      await tester.pumpWidget(DaliApp(controller: camera));
+      await tester.pumpAndSettle();
+      expect(camera.compactCoachEnabled, false);
+      await tester.tap(
+        find.text('Try the compact layout with Coach, Ideas and Style.'),
+      );
+      await tester.pumpAndSettle();
+      expect(camera.compactCoachEnabled, true);
+      expect(camera.compactCoachActive, false);
+      expect(camera.canCapture, true);
+      expect(find.byTooltip('Dismiss camera tip'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      camera.dispose();
+    },
+  );
+
   test('Alternating movements cannot show an obsolete arrow', () {
     final coach = CompactCoach();
     final start = DateTime(2026);

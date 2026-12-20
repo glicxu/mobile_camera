@@ -150,23 +150,23 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> initialize() async {
-    if (widget.onboarding) {
-      final preferences = await SharedPreferences.getInstance();
-      if (!mounted) return;
-      if (preferences.getBool('welcomeSeen') != true) {
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            fullscreenDialog: true,
-            builder: (_) => const CameraTutorial(),
-          ),
-        );
-        await preferences.setBool('welcomeSeen', true);
-      }
+    if (!mounted) return;
+    initialized = true;
+    await camera.initialize();
+    if (!mounted || !widget.onboarding) return;
+    final preferences = await SharedPreferences.getInstance();
+    if (mounted && preferences.getBool('captureHintDismissed') != true) {
+      setState(() => captureHintPending = true);
     }
-    if (mounted) {
-      initialized = true;
-      await camera.initialize();
-    }
+  }
+
+  bool captureHintPending = false;
+
+  Future<void> dismissCaptureHint() async {
+    if (!captureHintPending) return;
+    setState(() => captureHintPending = false);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('captureHintDismissed', true);
   }
 
   void refresh() {
@@ -832,6 +832,56 @@ class _CameraScreenState extends State<CameraScreen>
                           onNext: () => camera.advanceGuidedShot(),
                           onSkip: () => camera.advanceGuidedShot(skipped: true),
                           onExit: camera.endGuidedShot,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (captureHintPending &&
+                    camera.canCapture &&
+                    camera.viewfinderMessage == null &&
+                    !camera.guidedShotActive &&
+                    !manualToolsVisible &&
+                    camera.capturePreviewPath == null &&
+                    camera.compactCue == null &&
+                    (!camera.guidanceShown || camera.compactCoachMode))
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 60,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: 330,
+                          maxHeight: previewBounds.maxHeight * .45,
+                        ),
+                        child: Material(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(12),
+                          child: SingleChildScrollView(
+                            child: ListTile(
+                              onTap: camera.compactCoachEnabled
+                                  ? () => cameraSheet(examplePhotos)
+                                  : () async {
+                                      await dismissCaptureHint();
+                                      if (mounted) {
+                                        await camera.setCompactCoachEnabled(
+                                          true,
+                                        );
+                                      }
+                                    },
+                              title: Text(
+                                camera.compactCoachEnabled
+                                    ? 'Open Ideas to try a reference photo.'
+                                    : 'Try the compact layout with Coach, Ideas and Style.',
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Dismiss camera tip',
+                                onPressed: dismissCaptureHint,
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1993,6 +2043,8 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> examplePhotos() async {
+    await dismissCaptureHint();
+    if (!mounted) return;
     final selected = await showModalBottomSheet<CatalogEntry>(
       context: context,
       isScrollControlled: true,
@@ -2765,7 +2817,7 @@ class _CameraScreenState extends State<CameraScreen>
       title: const Text('Dali Camera Help'),
       content: const SingleChildScrollView(
         child: Text(
-          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Choose Try this shot on a guided example to follow its camera and posing steps. Use Next or Skip, and take a photo whenever ready. In review, Compare with reference offers Try again and Done. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nWith the compact Coach preview enabled, open Style for Filters and Beautifier, choose Off, Auto or Presets, or open Detailed adjustments. In the regular Guide view, use the individual quick buttons beside the preview. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. Try the compact Coach preview under Settings > Coach. Turn Coach off at any time and open Ideas to browse examples. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
+          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Coach to turn framing cues on or off. Open Ideas to browse reference photos. In the classic layout, open Guide and tap Example photos. Tap a thumbnail for the full photo. You can browse with coaching off. Choose Try this shot on a guided example to follow its camera and posing steps. Use Next or Skip, and take a photo whenever ready. In review, Compare with reference offers Try again and Done. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nWith the compact Coach preview enabled, open Style for Filters and Beautifier, choose Off, Auto or Presets, or open Detailed adjustments. In the regular Guide view, use the individual quick buttons beside the preview. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. New installs use compact Coach. Switch layouts under Settings > Coach. In the compact layout, tap Coach to turn cues off and use Ideas to browse examples. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
         ),
       ),
       actions: [

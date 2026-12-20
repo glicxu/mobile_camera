@@ -246,7 +246,9 @@ class GuidedShotComparison extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       evidence.tone == AdviceTone.ready
-                          ? 'Compare the pose and lighting with the reference.'
+                          ? (attempt.entry.kind == 'landscape'
+                                ? 'Compare the path and peak placement with the reference.'
+                                : 'Compare the pose and lighting with the reference.')
                           : 'Try that adjustment before your next shot.',
                     ),
                   ],

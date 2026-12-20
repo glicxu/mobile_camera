@@ -100,6 +100,22 @@ The studio portrait examples and sunset landscape make the composition easy to u
 
 Verification: all 137 app tests and final analysis passed. Two physical iPhone guided-shot navigation checks passed, including switching between portrait and landscape references, manual progress and exit, and a continuously active native preview with one attachment. The final additional physical check for enlarging the reference lost the Flutter driver connection and was stopped after its expected timeout; the same enlargement and capture-availability behavior passed widget tests in both screen orientations. The normal development build 25 was rebuilt, installed and launched. The interrupted test left Compact Coach preview and Voice shutter off; the user was informed. The device test now clones preferences into an isolated in-memory store to prevent this issue on future runs. TestFlight remains at build 22.
 
+### December 20, 2026 · Pre-evaluation candidate, development build 26
+
+Fresh installs open the camera directly with the compact layout and Coach enabled. Existing installs keep their layout, including any explicit Coach Off choice. When the camera is ready, a dismissible tip opens Ideas or lets someone using the classic layout switch to compact controls. Live cues, recovery messages, guided steps and manual controls take priority. Dismissing the tip or opening Ideas retires it across launches. The optional tutorial remains under Help and describes both layouts.
+
+| Engineering check | Build 26 evidence |
+|---|---|
+| First launch, upgrades and regression | 140 Flutter app tests and 40 shared-core tests passed. Both analyzers passed. |
+| Guided-shot navigation on iPhone 13 Pro | Portrait and landscape references, enlarged preview, manual progression, exit, Style and Ideas all passed. The native preview remained active with one attachment. |
+| iPhone process cold launch | 10 fresh profile processes with permissions previously granted. From the Mac launch command to retrieval of the phone's ready signal, median 760 ms and slowest 886 ms. This upper bound includes device communication and polling. From Dart startup to a rendered frame with a usable shutter and active native preview, median 185 ms and slowest 211 ms. |
+| iPhone library review return | 20/20 passed. Median 12.5 ms, slowest 24 ms from tapping Back to observing an available shutter and the same active native preview. |
+| Native regressions | Speech lifecycle, all eight watermark orientations and metadata preservation harnesses passed on the iOS simulator. |
+
+The [iOS timing probe](../apps/dali_camera/integration_test/cold_launch_probe.dart) runs the ordinary app UI and writes its elapsed time to a temporary file named for the new process when both readiness conditions hold. The cold-launch sample used the existing phone's saved layout. Fresh-install defaults were checked separately in Flutter tests.
+
+Remaining device QA includes Android startup, capture/save timing, review return and JPEG output on a physical midrange Android phone, plus the full iPhone Photos-denial recovery journey and end-to-end orientation/output matrix. User evaluation covers B3, C2 discoverability and D2 photo preference after technical verification. Catalog expansion and personalization depend on those results.
+
 ## A. Make capture dependable
 
 ### A1 · Establish a baseline and reproduce failures (1–2 days)

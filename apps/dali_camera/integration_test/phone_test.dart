@@ -44,6 +44,13 @@ void main() {
           'Camera readiness: ${camera.cameraError}; ${camera.message}; starting=${camera.starting}; snapshot=${camera.snapshot?.ready}',
     );
     expect(find.byKey(const Key('shutter')), findsOneWidget);
+    // This regression exercises the classic Guide and individual effect controls.
+    // The compact layout has its own physical-device navigation test.
+    if (camera.compactCoachEnabled) {
+      addTearDown(() => camera.setCompactCoachEnabled(true));
+      await camera.setCompactCoachEnabled(false);
+      await tester.pump();
+    }
     camera.setCoachingEnabled(false);
     await tester.pumpAndSettle();
     expect(camera.coachingEnabled, isFalse);
