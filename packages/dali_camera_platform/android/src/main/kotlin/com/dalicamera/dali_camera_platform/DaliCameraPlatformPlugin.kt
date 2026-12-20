@@ -471,6 +471,7 @@ class DaliCameraPlatformPlugin : FlutterPlugin, ActivityAware, CameraHostApi,
                         val captureMetadata = debugMetadata?.let { runCatching { JSONObject(it) }.getOrNull() }
                         if (captureMetadata?.optBoolean("hiddenWatermarkPixels", false) == true) {
                             HiddenWatermark.embed(file, captureMetadata.optString("pixelWatermarkPayload").ifEmpty { null })
+                            PhotoMetadata.restoreCaptureExif(bytes, file)
                         }
                         val orientation = when (rotation) {
                             90 -> if (capturedFront) 5 else 6

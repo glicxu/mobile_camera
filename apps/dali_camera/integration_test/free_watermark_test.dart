@@ -31,6 +31,8 @@ void main() {
         'status',
       ))!;
       expect(camera.watermarkUnlocked, isFalse);
+      final originalVisible = camera.watermark;
+      final originalMode = camera.hiddenWatermarkMode;
       await tester.tap(find.byKey(const Key('settingsButton')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('photoSettingsGroup')));
@@ -44,7 +46,8 @@ void main() {
       await tester.tap(find.byKey(const Key('enableWatermarkFeatures')));
       await tester.pumpAndSettle();
       expect(camera.watermarkUnlocked, isTrue);
-      expect(camera.watermark, isFalse);
+      expect(camera.watermark, originalVisible);
+      expect(camera.hiddenWatermarkMode, originalMode);
       expect(preferences.getBool('watermarkLifetimeUnlocked'), isTrue);
       final restored = LocalWatermarkEntitlement();
       await restored.initialize();

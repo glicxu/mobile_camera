@@ -2,10 +2,13 @@ import 'dart:ui' as ui;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dali_camera/watermark_identity.dart';
 import 'package:dali_camera_platform/dali_camera_platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+
+import 'voice_shutter_device_test.dart' as voice;
 
 // A generated 40x32 solid-color JPEG. Coordinates are invented, not device data.
 const fixture =
@@ -13,6 +16,116 @@ const fixture =
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  if (const bool.fromEnvironment('DALI_TEST_VOICE')) voice.main();
+  testWidgets(
+    'Physical originals and processed JPEGs honor photo output choices',
+    (tester) async {
+      final host = CameraHostApi();
+      expect(
+        await host.recover(),
+        isNull,
+        reason: 'Save an existing retained photo before testing.',
+      );
+      final mark = createDali2Watermark(
+        ownerId: 'testOwner123456',
+        photoId: 'testPhoto123456',
+      );
+      try {
+        expect(await host.configurePhotoLocation(false, false), 'off');
+        for (final front in [false, true]) {
+          final camera = await host.start(front);
+          expect(camera.ready, isTrue);
+          for (final mode in ['off', 'metadata', 'pixels', 'both']) {
+            final metadata = mode == 'metadata' || mode == 'both';
+            final pixels = mode == 'pixels' || mode == 'both';
+            PhotoHandle? original;
+            PhotoHandle? processed;
+            PhotoHandle? edited;
+            try {
+              final timer = Stopwatch()..start();
+              original = await host.capture(
+                false,
+                mode != 'off'
+                    ? jsonEncode({
+                        if (metadata) 'hiddenWatermark': mark,
+                        'hiddenWatermarkPixels': pixels,
+                        if (pixels) 'pixelWatermarkPayload': mark,
+                      })
+                    : null,
+              );
+              timer.stop();
+              expect((await host.recover())?.id, original.id);
+              processed = await host.renderEffects(
+                original,
+                jsonEncode({
+                  'version': 1,
+                  'treatment': 'original',
+                  'strength': 0,
+                  'filter': [2, 0, 0, 0, 0, 0, 0],
+                  'capturePipeline': true,
+                  'hiddenWatermarkPixels': pixels,
+                  if (pixels) 'pixelWatermarkPayload': mark,
+                }),
+              );
+              double? originalRatio;
+              for (final photo in [original, processed]) {
+                final info =
+                    jsonDecode(await host.photoMetadata(photo.path, false))
+                        as Map;
+                expect(info['debug'], isNull);
+                expect(
+                  info['hiddenWatermark'],
+                  metadata ? mark : isNull,
+                  reason:
+                      'front=$front mode=$mode original=${photo == original}',
+                );
+                expect(info['hiddenPixelWatermark'], pixels);
+                expect(info['dateOriginal'], isNotNull);
+                expect(info['exposureSeconds'], isNotNull);
+                expect(gps(await File(photo.path).readAsBytes()), isNull);
+                final orientation = info['orientation'] as int;
+                final width = info['width'] as num;
+                final height = info['height'] as num;
+                final ratio = orientation >= 5
+                    ? height / width
+                    : width / height;
+                if (originalRatio == null) {
+                  originalRatio = ratio;
+                } else {
+                  expect(ratio, closeTo(originalRatio, .01));
+                }
+              }
+              if (metadata) {
+                edited = await host.editPhotoMetadata(
+                  processed,
+                  jsonEncode({'hiddenWatermark': ''}),
+                );
+                final info =
+                    jsonDecode(await host.photoMetadata(edited.path, false))
+                        as Map;
+                expect(info['hiddenWatermark'], isNull);
+                expect(info['debug'], isNull);
+                expect(info['hiddenPixelWatermark'], pixels);
+              }
+              debugPrint(
+                'PHOTO_OUTPUT_CHECK front=$front mode=$mode '
+                'capture_ms=${timer.elapsedMilliseconds} displayed_ratio=$originalRatio',
+              );
+            } finally {
+              if (edited != null) await host.releasePhoto(edited);
+              if (processed != null) await host.releasePhoto(processed);
+              if (original != null) await host.discard(original);
+            }
+          }
+          await host.stop();
+        }
+      } finally {
+        await host.stop();
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
   testWidgets(
     'Native effects and edits preserve capture metadata without requesting location',
     (tester) async {

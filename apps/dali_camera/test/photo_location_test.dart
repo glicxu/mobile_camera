@@ -8,13 +8,15 @@ import 'widget_test.dart' show FakeHost;
 
 void main() {
   test(
-    'Location defaults on, permission is requested once, and off persists',
+    'Location defaults off, permission follows explicit opt-in, and off persists',
     () async {
       SharedPreferences.setMockInitialValues({});
       final host = FakeHost()..locationStatus = 'permissionDenied';
       final camera = CameraController(host: host);
       await camera.initialize();
-      expect(camera.photoLocationEnabled, isTrue);
+      expect(camera.photoLocationEnabled, isFalse);
+      expect(host.locationRequests.last, (false, false));
+      await camera.setPhotoLocationEnabled(true);
       expect(host.locationRequests.last, (true, true));
       expect(
         camera.canCapture,
@@ -58,6 +60,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('photoLocationToggle')));
     expect(find.text('Save photo location'), findsOneWidget);
+    expect(find.text('Open location permissions'), findsNothing);
+    await tester.tap(find.byKey(const Key('photoLocationToggle')));
+    await tester.pumpAndSettle();
+    expect(camera.photoLocationEnabled, isTrue);
     expect(find.text('Open location permissions'), findsOneWidget);
     await tester.tap(find.byKey(const Key('photoLocationToggle')));
     await tester.pumpAndSettle();

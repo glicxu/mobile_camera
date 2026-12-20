@@ -12,6 +12,7 @@ void main() {
 
   testWidgets('photo review preserves the live native preview', (tester) async {
     final camera = CameraController();
+    final startupTimer = Stopwatch()..start();
     await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
     for (var i = 0; i < 240 && !camera.canCapture && !camera.reviewing; i++) {
       await tester.pump(const Duration(milliseconds: 125));
@@ -25,13 +26,20 @@ void main() {
       isTrue,
       reason: '${camera.cameraError}; ${camera.message}',
     );
-    final initial = (await diagnostics.invokeMapMethod<String, dynamic>(
+    var initial = (await diagnostics.invokeMapMethod<String, dynamic>(
       'status',
     ))!;
+    for (var i = 0; i < 80 && initial['previewReady'] != true; i++) {
+      await tester.pump(const Duration(milliseconds: 125));
+      initial = (await diagnostics.invokeMapMethod<String, dynamic>('status'))!;
+    }
     expect(initial['previewReady'], isTrue);
+    debugPrint('DEVICE_PREVIEW_READY_MS=${startupTimer.elapsedMilliseconds}');
     final preview = tester.element(find.byType(UiKitView));
 
-    for (var cycle = 0; cycle < 3; cycle++) {
+    const cycles = int.fromEnvironment('DALI_REVIEW_CYCLES', defaultValue: 3);
+    final returnTimes = <int>[];
+    for (var cycle = 0; cycle < cycles; cycle++) {
       expect(await camera.openPhotoLibrary(), isTrue, reason: camera.message);
       await tester.pump();
       expect(camera.reviewingLibrary, isTrue, reason: camera.message);
@@ -69,6 +77,7 @@ void main() {
       final after = (await diagnostics.invokeMapMethod<String, dynamic>(
         'status',
       ))!;
+      returnTimes.add(timer.elapsedMilliseconds);
       debugPrint(
         'DEVICE_RETURN_CYCLE=$cycle MS=${timer.elapsedMilliseconds} NATIVE=$after',
       );
@@ -81,6 +90,12 @@ void main() {
       expect(after['previewReady'], isTrue);
       expect(timer.elapsedMilliseconds, lessThan(500));
     }
+    returnTimes.sort();
+    debugPrint(
+      'DEVICE_RETURN_SUMMARY count=${returnTimes.length} '
+      'median_ms=${(returnTimes[(returnTimes.length - 1) ~/ 2] + returnTimes[returnTimes.length ~/ 2]) / 2} '
+      'slowest_ms=${returnTimes.last}',
+    );
     await tester.pumpWidget(const SizedBox());
     await camera.pause();
     camera.dispose();

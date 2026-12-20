@@ -253,27 +253,27 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   Map<String, int> customStyle = {};
-  bool _watermark = true;
-  bool watermarkRemoved = false;
+  bool watermark = false;
+  bool photoOutputReviewPending = false;
 
-  bool get visibleWatermarkRemoved => watermarkRemoved || watermarkUnlocked;
-  bool get watermark => _watermark && !visibleWatermarkRemoved;
-  set watermark(bool value) => _watermark = value;
-
-  Future<void> removeWatermarkPermanently() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!await prefs.setBool('watermarkRemoved', true)) {
-      throw StateError('Could not save watermark preference');
-    }
-    watermarkRemoved = true;
-    watermark = false;
-    notifyListeners();
+  Future<void> setVisibleWatermark(bool enabled) async {
+    if (busy) return;
+    watermark = enabled;
+    await persistSettings();
   }
 
-  String hiddenWatermarkMode = 'both';
+  Future<void> acknowledgePhotoOutputSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (await prefs.setBool('photoOutputReviewPending', false)) {
+      photoOutputReviewPending = false;
+      notifyListeners();
+    }
+  }
+
+  String hiddenWatermarkMode = 'off';
   String watermarkOwnerId = _randomWatermarkToken(12);
   String watermarkPublicId = '';
-  bool saveCaptureDebug = true;
+  bool saveCaptureDebug = false;
   bool guidanceOverlayVisible = false;
   bool guidanceDetailsVisible = false;
 
@@ -447,7 +447,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
               },
         'nativeError': nativeShootingModeError,
       },
-      'captureRecipe': jsonDecode(_pendingCaptureRecipe!),
+      'captureRecipe': (jsonDecode(_pendingCaptureRecipe!) as Map)
+        ..remove('pixelWatermarkPayload'),
       // The renderer sets this only after the capture's processing succeeds.
       'captureEffectsApplied': false,
     });
@@ -493,7 +494,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       message = 'Metadata updated. Save to keep changes.';
       return true;
     } catch (error) {
-      message = 'Could not update metadata: $error';
+      debugPrint('Metadata update failed: $error');
+      message = 'Could not update metadata. Try again.';
       return false;
     } finally {
       busy = false;
@@ -501,9 +503,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     }
   }
 
-  bool photoLocationEnabled = true;
+  bool photoLocationEnabled = false;
   bool photoLocationUpdating = false;
-  bool _locationPermissionRequested = false;
   String photoLocationStatus = 'waiting';
 
   String get photoLocationDescription => !photoLocationEnabled
@@ -536,13 +537,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     notifyListeners();
     try {
       final request = photoLocationEnabled && requestPermission;
-      if (request) {
-        _locationPermissionRequested = true;
-        if (livePreviewEnabled) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool('photoLocationPermissionRequested', true);
-        }
-      }
       photoLocationStatus = await host.configurePhotoLocation(
         photoLocationEnabled,
         request,
@@ -917,7 +911,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       libraryPhotos.addAll(page.photos.where((p) => ids.add(p.id)));
     } catch (e) {
       if (token == _reviewLoad) {
-        message = 'Could not load more photos. Try again: $e';
+        debugPrint('Loading more photos failed: $e');
+        message = 'Could not load more photos. Try again.';
       }
     } finally {
       if (token == _reviewLoad) {
@@ -968,7 +963,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       return true;
     } catch (e) {
       if (token == _reviewLoad) {
-        message = 'Could not open photos. Try again: $e';
+        debugPrint('Opening photo library failed: $e');
+        message = 'Could not open photos. Try again.';
       }
       return true;
     } finally {
@@ -1022,8 +1018,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     } catch (e) {
       if (token == _reviewLoad) {
         _failedReviewIndex = index;
-        message =
-            'Could not load photo. Previous photo retained. Try again: $e';
+        debugPrint('Loading library photo failed: $e');
+        message = 'Could not load photo. Previous photo retained. Try again.';
       }
     } finally {
       if (token == _reviewLoad) {
@@ -1067,7 +1063,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       await refreshReviewInfo();
     } catch (e) {
       if (e is! PlatformException || e.code != 'cancelled') {
-        message = 'Could not change favorite: $e';
+        debugPrint('Changing favorite failed: $e');
+        message = 'Could not change favorite. Please retry.';
       }
     } finally {
       busy = false;
@@ -1120,7 +1117,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       if (original == null) message = 'No accessible photos.';
     } catch (e) {
       if (e is! PlatformException || e.code != 'cancelled') {
-        message = 'Could not delete photo: $e';
+        debugPrint('Deleting photo failed: $e');
+        message = 'Could not delete photo. Please retry.';
       }
     } finally {
       busy = false;
@@ -1152,7 +1150,10 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       if (analyze && photoAnalysis == null) await _analyzeStill();
       return token == _reviewLoad && reviewing;
     } catch (e) {
-      if (token == _reviewLoad) message = 'Could not load full photo: $e';
+      debugPrint('Loading full photo failed: $e');
+      if (token == _reviewLoad) {
+        message = 'Could not load full photo. Please retry.';
+      }
       return false;
     } finally {
       if (token == _reviewLoad) {
@@ -1168,7 +1169,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     try {
       await host.share(originalView ? original! : selected!);
     } catch (e) {
-      message = 'Could not share photo: $e';
+      debugPrint('Sharing photo failed: $e');
+      message = 'Could not share photo. Please retry.';
       notifyListeners();
     }
   }
@@ -1216,6 +1218,9 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   bool voice = false;
   bool voicePreferred = false;
   String voiceStatus = 'Off';
+  String? voiceNotice;
+  String? analysisNotice;
+  int _voiceRequest = 0;
   bool _depthUpdating = false;
   bool controlBusy = false;
   bool _zoomRequestActive = false;
@@ -1261,6 +1266,11 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   double? focusY;
   String? message;
   String? cameraError;
+  String? get viewfinderMessage =>
+      cameraError ??
+      message ??
+      voiceNotice ??
+      (coachingEnabled ? analysisNotice : null);
   double aspectRatio = 0.75;
   Map<String, dynamic>? lastFrame;
   Advice advice = const Advice(
@@ -1304,7 +1314,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         ]);
       }
     } catch (e) {
-      message = 'Recovery needs attention: $e';
+      debugPrint('Photo recovery failed: $e');
+      message = 'Photo recovery needs attention. Check your saved photos.';
     }
     notifyListeners();
     if (!reviewing) {
@@ -1319,6 +1330,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     if (starting || reviewing || !foreground || busy) return;
     starting = true;
     cameraError = null;
+    analysisNotice = null;
     lastFrame = null;
     contextualGuidance = null;
     engine.reset();
@@ -1338,36 +1350,46 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       _refreshAppliedModeDefaults();
       aspectRatio = snapshot!.aspectRatio;
       if (foreground && !reviewing) {
-        await refreshPhotoLocation(
-          requestPermission: !_locationPermissionRequested,
-        );
+        await refreshPhotoLocation();
       }
-      if (voicePreferred && foreground && !reviewing) await _resumeVoice();
       if (!foreground || reviewing) {
         await host.stop();
         snapshot = null;
       }
     } catch (e) {
-      cameraError = '$e';
+      debugPrint('Camera startup failed: $e');
+      cameraError =
+          'Camera could not start. Retry or check camera access in Settings.';
       snapshot = null;
     } finally {
       starting = false;
       notifyListeners();
     }
+    if (snapshot?.ready == true && voicePreferred && foreground && !reviewing) {
+      unawaited(_resumeVoice());
+    }
   }
 
   Future<void> pause() async {
+    _voiceRequest++;
     cancelSequence();
     snapshot = null;
-    try {
-      await host.setVoiceEnabled(false);
-      await host.stop();
-    } catch (_) {}
     voice = false;
     notifyListeners();
+    try {
+      await host.setVoiceEnabled(false);
+    } catch (e) {
+      debugPrint('Voice shutter pause failed: $e');
+    }
+    try {
+      await host.stop();
+    } catch (e) {
+      debugPrint('Camera stop failed: $e');
+    }
   }
 
   Future<void> _pauseForReview() async {
+    _voiceRequest++;
     cancelSequence();
     try {
       await host.setVoiceEnabled(false);
@@ -1462,14 +1484,15 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         message = 'Photo saved to Photos';
       }
     } catch (error) {
+      debugPrint('Photo capture or save failed: $error');
       capturePreviewPath = null;
       if (original?.unsaved == true) {
-        message = 'Photo retained privately. Processing or save failed: $error';
+        message = 'Your original is retained. Retry save or share the photo.';
         reviewing = true;
         notifyListeners();
         await _pauseForReview();
       } else {
-        message = 'Photo could not be completed: $error';
+        message = 'Photo could not be completed. Try the shutter again.';
       }
     } finally {
       takingPhoto = false;
@@ -1571,7 +1594,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       message = 'Original saved to Photos';
     } catch (e) {
       photo.unsaved = wasUnsaved;
-      message = 'Original retained. Save failed: $e';
+      debugPrint('Original photo save failed: $e');
+      message = 'Original retained. Check Photos access and retry save.';
     }
   }
 
@@ -1598,12 +1622,13 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         message = 'Selected copy saved to Photos';
       }
     } catch (e) {
+      debugPrint('Photo save or replacement failed: $e');
       message =
           replaceId != null && e is PlatformException && e.code == 'cancelled'
           ? null
           : replaceId != null
-          ? 'Could not replace photo: $e'
-          : 'Save failed. Your original is retained: $e';
+          ? 'Could not replace photo. You can save a separate copy.'
+          : 'Save failed. Your original is retained. Check Photos access and retry.';
     } finally {
       busy = false;
       notifyListeners();
@@ -1623,7 +1648,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       selected = null;
       await returnToCamera();
     } catch (e) {
-      message = 'Could not discard: $e';
+      debugPrint('Discard failed: $e');
+      message = 'Could not discard photo. Please retry.';
       notifyListeners();
     }
   }
@@ -1669,7 +1695,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
             : '${result.photos.length} ${result.photos.length == 1 ? 'photo' : 'photos'} opened';
       }
     } catch (e) {
-      message = 'Could not open photos: $e';
+      debugPrint('Photo import failed: $e');
+      message = 'Could not open photos. Please retry.';
     } finally {
       busy = false;
       notifyListeners();
@@ -1742,6 +1769,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       }
       reviewing = false;
       busy = false;
+      message = null;
       notifyListeners();
       if (snapshot?.ready == true) {
         await _resumeVoice();
@@ -1795,7 +1823,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       selectedTreatment = crop ? 'crop' : 'original';
       message = null;
     } catch (e) {
-      message = 'Could not prepare this version: $e';
+      debugPrint('Preparing photo version failed: $e');
+      message = 'Could not prepare this version. Please retry.';
     } finally {
       busy = false;
       notifyListeners();
@@ -1906,7 +1935,10 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       analysisError = null;
       unawaited(refreshReviewInfo());
     } catch (e) {
-      if (token == _reviewLoad) message = 'Could not load saved photo: $e';
+      debugPrint('Loading saved photo failed: $e');
+      if (token == _reviewLoad) {
+        message = 'Could not load saved photo. Please retry.';
+      }
     } finally {
       if (token == _reviewLoad) {
         reviewLoading = false;
@@ -1977,7 +2009,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       selectedTreatment = 'styled';
       message = null;
     } catch (e) {
-      message = 'Could not style photo: $e';
+      debugPrint('Styling photo failed: $e');
+      message = 'Could not style photo. Please retry.';
     } finally {
       busy = false;
       notifyListeners();
@@ -2072,7 +2105,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       if (reviewing &&
           revision == _reviewRevision &&
           original?.id == source.id) {
-        analysisError = 'Photo analysis unavailable: $error';
+        debugPrint('Photo analysis failed: $error');
+        analysisError = 'Photo analysis unavailable.';
       }
     }
     notifyListeners();
@@ -2150,7 +2184,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       styled = false;
       message = null;
     } catch (error) {
-      message = 'Could not prepare this version: $error';
+      debugPrint('Preparing photo version failed: $error');
+      message = 'Could not prepare this version. Please retry.';
     } finally {
       busy = false;
       notifyListeners();
@@ -2230,18 +2265,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     _privatePhotoHistoryRestored = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      watermarkRemoved = prefs.getBool('watermarkRemoved') ?? false;
-      watermark = !watermarkRemoved;
-      saveCaptureDebug = prefs.getBool('saveCaptureDebug') ?? true;
-      hiddenWatermarkMode =
-          [
-            'both',
-            'pixels',
-            'metadata',
-            'off',
-          ].contains(prefs.getString('hiddenWatermarkMode'))
-          ? prefs.getString('hiddenWatermarkMode')!
-          : 'both';
+      await _loadPhotoOutputPreferences(prefs);
       final savedOwnerId = prefs.getString('watermarkOwnerId');
       if (savedOwnerId != null &&
           RegExp(r'^[A-Za-z0-9_-]{12,64}$').hasMatch(savedOwnerId)) {
@@ -2254,9 +2278,6 @@ class CameraController extends ChangeNotifier implements CameraEvents {
           RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$').hasMatch(savedPublicId)
           ? savedPublicId
           : '';
-      photoLocationEnabled = prefs.getBool('photoLocationEnabled') ?? true;
-      _locationPermissionRequested =
-          prefs.getBool('photoLocationPermissionRequested') ?? false;
       timerSeconds = [0, 3, 5, 10].contains(prefs.getInt('timerSeconds'))
           ? prefs.getInt('timerSeconds')!
           : 0;
@@ -2392,7 +2413,55 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       _privatePhotoHistoryRestored = true;
       await host.setVoicePhrase(voicePhrase);
     } catch (e) {
-      message = 'Saved settings could not be restored: $e';
+      debugPrint('Restoring settings failed: $e');
+      message = 'Saved settings could not be restored. Review your settings.';
+    }
+  }
+
+  Future<void> _loadPhotoOutputPreferences(SharedPreferences prefs) async {
+    final migrated = prefs.getInt('photoOutputSettingsVersion') == 1;
+    if (migrated) {
+      watermark = prefs.getBool('watermark') ?? false;
+      saveCaptureDebug = prefs.getBool('saveCaptureDebug') ?? false;
+      photoLocationEnabled = prefs.getBool('photoLocationEnabled') ?? false;
+      hiddenWatermarkMode = prefs.getString('hiddenWatermarkMode') ?? 'off';
+      photoOutputReviewPending =
+          prefs.getBool('photoOutputReviewPending') ?? false;
+    } else {
+      // Older releases wrote an owner ID on their first launch, and also
+      // persisted their defaults whenever any settings changed.
+      final existingInstall = [
+        'watermarkOwnerId',
+        'watermarkRemoved',
+        'watermarkLifetimeUnlocked',
+        'watermark',
+        'hiddenWatermarkMode',
+        'saveCaptureDebug',
+        'photoLocationEnabled',
+        'photoLocationPermissionRequested',
+        'history',
+      ].any(prefs.containsKey);
+      if (existingInstall) {
+        watermark =
+            prefs.getBool('watermarkRemoved') != true &&
+            !watermarkUnlocked &&
+            (prefs.getBool('watermark') ?? true);
+        hiddenWatermarkMode = watermarkUnlocked
+            ? prefs.getString('hiddenWatermarkMode') ?? 'both'
+            : 'off';
+        saveCaptureDebug = prefs.getBool('saveCaptureDebug') ?? true;
+        photoLocationEnabled = prefs.getBool('photoLocationEnabled') ?? true;
+        photoOutputReviewPending = true;
+      }
+      await prefs.setBool('watermark', watermark);
+      await prefs.setString('hiddenWatermarkMode', hiddenWatermarkMode);
+      await prefs.setBool('saveCaptureDebug', saveCaptureDebug);
+      await prefs.setBool('photoLocationEnabled', photoLocationEnabled);
+      await prefs.setBool('photoOutputReviewPending', photoOutputReviewPending);
+      await prefs.setInt('photoOutputSettingsVersion', 1);
+    }
+    if (!['both', 'pixels', 'metadata', 'off'].contains(hiddenWatermarkMode)) {
+      hiddenWatermarkMode = 'off';
     }
   }
 
@@ -2427,7 +2496,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       await prefs.setString('reviewTreatments', jsonEncode(reviewTreatments));
       await host.setVoicePhrase(voicePhrase);
     } catch (e) {
-      message = 'Could not save settings: $e';
+      debugPrint('Saving settings failed: $e');
+      message = 'Could not save settings. Please retry.';
       notifyListeners();
     }
   }
@@ -2538,7 +2608,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
         snapshot = result;
       }
     } catch (e) {
-      message = 'Camera control failed: $e';
+      debugPrint('Camera control failed: $e');
+      message = 'Camera adjustment unavailable. Please retry.';
     } finally {
       controlBusy = false;
       notifyListeners();
@@ -2580,7 +2651,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
             snapshot = result;
           }
         } catch (e) {
-          message = 'Camera zoom failed: $e';
+          debugPrint('Camera zoom failed: $e');
+          message = 'Zoom unavailable. Please retry.';
           _pendingZoom = null;
         }
         notifyListeners();
@@ -2745,26 +2817,46 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   Future<void> setVoice(bool value) async {
     voicePreferred = value;
+    if (!value) {
+      voice = false;
+      voiceNotice = null;
+      voiceStatus = 'Off';
+    }
+    notifyListeners();
     await persistSettings();
     await _resumeVoice();
   }
 
   Future<void> _resumeVoice() async {
+    final request = ++_voiceRequest;
     final value = voicePreferred && foreground && !reviewing;
     try {
-      voice = await host.setVoiceEnabled(value);
+      final listening = await host.setVoiceEnabled(value);
+      if (request != _voiceRequest) return;
+      voice = listening && voicePreferred && foreground && !reviewing;
       voiceStatus = voice
           ? 'Listening on device'
           : value
           ? 'Unavailable on this phone'
           : 'Off';
       if (value && !voice) {
-        message = 'On-device voice shutter is unavailable on this phone.';
+        voiceNotice = 'On-device voice shutter is unavailable on this phone.';
+      } else {
+        voiceNotice = null;
       }
     } catch (e) {
-      message = 'Voice shutter: $e';
+      if (request != _voiceRequest) return;
       voice = false;
-      voiceStatus = 'Voice shutter unavailable';
+      if (e is PlatformException && e.code == 'voice_paused') {
+        voiceStatus = 'Paused';
+        voiceNotice = null;
+      } else {
+        debugPrint('Voice shutter startup failed: $e');
+        voiceNotice =
+            'Voice shutter could not start. Try turning it on again. '
+            'You can still use the shutter button.';
+        voiceStatus = 'Voice shutter unavailable';
+      }
     }
     notifyListeners();
   }
@@ -2776,9 +2868,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       final data = jsonDecode(json) as Map<String, dynamic>;
       if (data['configurationId'] != snapshot!.configurationId) return;
       final packet = NativeFrame(data);
-      if (message?.startsWith('Analysis format error:') == true) {
-        message = null;
-      }
+      analysisNotice = null;
       lastFrame = data;
       if (_modeDefaultsApplied &&
           focusSource == ShootingSettingSource.modeDefault &&
@@ -2885,7 +2975,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       }
       notifyListeners();
     } catch (e) {
-      message = 'Analysis format error: $e';
+      debugPrint('Live analysis failed: $e');
+      analysisNotice = 'Live coaching is temporarily unavailable.';
       notifyListeners();
     }
   }
@@ -2904,7 +2995,20 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   @override
   void error(String code, String value) {
-    message = '$code: $value';
+    debugPrint('Camera event $code: $value');
+    if (code == 'analysis') {
+      analysisNotice = 'Live coaching is temporarily unavailable.';
+    } else if (code == 'speech') {
+      if (!voicePreferred) return;
+      voice = false;
+      voiceNotice =
+          'Voice shutter is unavailable. You can still use the shutter button.';
+    } else if (code == 'recovery') {
+      message =
+          'Photo recovery needs attention. Save this photo before closing Dali Cam.';
+    } else {
+      message = 'A camera feature is temporarily unavailable.';
+    }
     notifyListeners();
   }
 
@@ -2915,8 +3019,20 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   @override
   void voiceState(bool listening, String status) {
-    voice = listening && foreground && !reviewing;
+    voice = listening && voicePreferred && foreground && !reviewing;
+    if (!voicePreferred) {
+      voiceStatus = 'Off';
+      return;
+    }
     voiceStatus = status;
+    if (voice) {
+      voiceNotice = null;
+    } else if (foreground &&
+        !reviewing &&
+        status.startsWith('Voice shutter unavailable')) {
+      voiceNotice =
+          'Voice shutter is unavailable. You can still use the shutter button.';
+    }
     notifyListeners();
   }
 
@@ -3013,6 +3129,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
 
   @override
   void dispose() {
+    _voiceRequest++;
     cancelSequence();
     _capturePreviewTimer?.cancel();
     _reviewUpdate?.cancel();

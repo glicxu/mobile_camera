@@ -28,6 +28,9 @@ The first phone-testable build includes:
 
 ## Cross-Platform Port
 
+See the [Dali Cam product implementation plan](docs/dali_cam_coaching_roadmap.md)
+for the proposed capture reliability, live coaching, and guided photo milestones.
+
 The Flutter application is now under `apps/dali_camera`. See
 [`docs/android_testing.md`](docs/android_testing.md) for building and testing it,
 and [`docs/cross_platform_parity.md`](docs/cross_platform_parity.md) for feature coverage.

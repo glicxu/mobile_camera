@@ -23,6 +23,8 @@ void main() {
       await camera.initialize();
       camera.watermark = false;
       camera.filter = 'off';
+      await camera.setSaveCaptureDebug(true);
+      await camera.setHiddenWatermarkMode('both');
       camera.guidanceOverlayVisible = true;
       camera.advice = const Advice(
         type: 'move_left',
@@ -52,6 +54,7 @@ void main() {
       expect(identity.photoId, isNotEmpty);
       expect(debug['pixelWatermarkPayload'], debug['hiddenWatermark']);
       expect(debug['captureRecipe']['hiddenWatermarkPixels'], isTrue);
+      expect(debug['captureRecipe']['pixelWatermarkPayload'], isNull);
       camera.advice = const Advice(
         type: 'ready',
         recipient: 'Camera',
@@ -86,6 +89,7 @@ void main() {
       expect(await camera.setWatermarkPublicId('GLICX-PHOTO'), isNull);
       camera.watermark = false;
       camera.filter = 'off';
+      await camera.setHiddenWatermarkMode('metadata');
       await camera.capturePhoto(review: false);
       final captured = jsonDecode(host.capturedDebug!) as Map;
       final identity = parseDaliWatermarkIdentity(captured['hiddenWatermark']);
@@ -138,6 +142,8 @@ void main() {
       await camera.initialize();
       camera.watermark = false;
       camera.filter = 'off';
+      await camera.setSaveCaptureDebug(true);
+      await camera.setHiddenWatermarkMode('both');
       await camera.capturePhoto(review: false);
       expect(jsonDecode(host.capturedDebug!)['instructionShown'], isNull);
       expect(jsonDecode(host.capturedDebug!)['guidanceVisible'], isFalse);
@@ -181,6 +187,9 @@ void main() {
 
       camera.watermark = false;
       camera.filter = 'off';
+      await camera.capturePhoto(review: false);
+      expect(host.capturedDebug, isNull);
+      await camera.setSaveCaptureDebug(true);
       await camera.capturePhoto(review: false);
       final debug = jsonDecode(host.capturedDebug!) as Map;
       expect(debug['hiddenWatermark'], isNull);

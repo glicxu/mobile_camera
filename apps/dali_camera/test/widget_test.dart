@@ -754,7 +754,10 @@ void main() {
       host.failReplace = true;
       await camera.saveSelected(replaceId: 'library-original');
       await tester.pumpAndSettle();
-      expect(camera.message, contains('Replacement denied'));
+      expect(
+        camera.message,
+        'Could not replace photo. You can save a separate copy.',
+      );
       expect(camera.selected!.id, selectedId);
       host.cancelReplace = true;
       await camera.saveSelected(replaceId: 'library-original');

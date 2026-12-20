@@ -1,6 +1,8 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import UIKit
+import UniformTypeIdentifiers
 
 enum HiddenWatermark {
     private static let step = 4
@@ -68,8 +70,21 @@ enum HiddenWatermark {
     }
 
     static func embed(data: Data) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
-        return embed(image).jpegData(compressionQuality: 0.98)
+        guard let image = UIImage(data: data),
+              let marked = embed(image).jpegData(compressionQuality: 0.98),
+              let originalSource = CGImageSourceCreateWithData(data as CFData, nil),
+              let markedSource = CGImageSourceCreateWithData(marked as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(originalSource, 0, nil) else { return nil }
+        // UIImage JPEG encoding drops camera EXIF. The marked pixels retain
+        // their original dimensions and display orientation, so carry the
+        // original capture properties onto the new JPEG.
+        let result = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            result, UTType.jpeg.identifier as CFString, 1, nil
+        ) else { return nil }
+        CGImageDestinationAddImageFromSource(destination, markedSource, 0, properties)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return result as Data
     }
 
     static func detect(data: Data) -> Bool {

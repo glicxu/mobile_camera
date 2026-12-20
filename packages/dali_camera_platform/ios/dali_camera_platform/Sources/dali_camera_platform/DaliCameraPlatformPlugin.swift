@@ -920,7 +920,17 @@ public final class DaliCameraPlatformPlugin: NSObject, FlutterPlugin, CameraHost
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
     func openSettings() throws { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
-    func setVoiceEnabled(enabled: Bool, completion: @escaping (Result<Bool, Error>) -> Void) { speech.setEnabled(enabled, completion: completion) }
+    func setVoiceEnabled(enabled: Bool, completion: @escaping (Result<Bool, Error>) -> Void) {
+        speech.setEnabled(enabled) { result in
+            completion(result.mapError { error in
+                if let speechError = error as? SpeechShutterError, case .paused = speechError {
+                    return PigeonError(code: "voice_paused", message: error.localizedDescription, details: nil)
+                }
+                NSLog("Voice shutter audio startup failed: %@", String(describing: error))
+                return PigeonError(code: "voice_audio_unavailable", message: "Voice shutter cannot access the microphone. Try turning it on again.", details: nil)
+            })
+        }
+    }
     func setDepthPreview(configurationId: String, level: Int64, subjectRect: String?) throws {
         guard configurationId == configuration else { return }
         let value = subjectRect.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Double] }

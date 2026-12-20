@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.exifinterface.media.ExifInterface
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -11,6 +12,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 internal object PhotoMetadata {
+    private const val watermarkCommentSchema = "dali.metadata-watermark.v1"
+
     private fun isDaliWatermark(value: String): Boolean =
         value.startsWith("DALI1-") || value.startsWith("DALI2-")
 
@@ -28,6 +31,29 @@ internal object PhotoMetadata {
             return String(text, charset).trimStart('\uFEFF').trimEnd('\u0000')
         }
         return exif.getAttribute("UserComment")
+    }
+
+    private fun watermarkComment(raw: String?): JSONObject? = raw?.let {
+        runCatching { JSONObject(it) }.getOrNull()?.takeIf { value ->
+            value.optString("schema") == watermarkCommentSchema
+        }
+    }
+
+    private fun metadataIdentity(exif: ExifInterface): String? =
+        watermarkComment(comment(exif))?.optString("hiddenWatermark")?.takeIf(::isDaliWatermark)
+            ?: exif.getAttribute("ImageUniqueID")?.takeIf(::isDaliWatermark)
+
+    private fun captureComment(raw: String?): String? {
+        val wrapper = watermarkComment(raw)
+        return if (wrapper != null) wrapper.optString("captureDebug").ifEmpty { null }
+            else SignedWatermark.captureDebug(raw)
+    }
+
+    private fun encodedComment(identity: String?, debug: String?): String? {
+        if (identity == null) return debug
+        return JSONObject().put("schema", watermarkCommentSchema)
+            .put("hiddenWatermark", identity)
+            .apply { if (debug != null) put("captureDebug", debug) }.toString()
     }
 
     fun rawComment(exif: ExifInterface): String? = comment(exif)
@@ -87,10 +113,23 @@ internal object PhotoMetadata {
         exif.saveAttributes()
     }
 
+    // Bitmap JPEG encoding removes EXIF. Recover the sensor metadata before
+    // applying the capture's current orientation and optional location.
+    fun restoreCaptureExif(source: ByteArray, destination: File) {
+        val input = ExifInterface(ByteArrayInputStream(source))
+        val output = ExifInterface(destination)
+        for (tag in fields.values + listOf("DateTimeDigitized", "OffsetTimeDigitized", "SubSecTimeDigitized")) {
+            if (tag !in listOf("ColorSpace", "UserComment", "ImageUniqueID")) {
+                output.setAttribute(tag, input.getAttribute(tag))
+            }
+        }
+        output.saveAttributes()
+    }
+
     fun copy(source: String, destination: File, software: String, captureEffectsApplied: Boolean = false) {
         val input = ExifInterface(source)
         val sourceComment = comment(input)
-        var debugComment = SignedWatermark.captureDebug(sourceComment)
+        var debugComment = captureComment(sourceComment)
         PhotoLocation.copyGps(source, destination)
         val output = ExifInterface(destination)
         for (tag in fields.values + listOf("DateTimeDigitized", "OffsetTimeDigitized", "SubSecTimeDigitized")) {
@@ -108,9 +147,10 @@ internal object PhotoMetadata {
         output.setAttribute("PixelXDimension", bounds.outWidth.toString())
         output.setAttribute("PixelYDimension", bounds.outHeight.toString())
         output.setAttribute("Software", software)
-        val hiddenWatermark = input.getAttribute("ImageUniqueID")?.takeIf(::isDaliWatermark)
+        val hiddenWatermark = metadataIdentity(input)
+        output.setAttribute("ImageUniqueID", hiddenWatermark ?: input.getAttribute("ImageUniqueID"))
         val signedComment = SignedWatermark.sign(destination, hiddenWatermark, debugComment, createKey = false)
-        output.setAttribute("UserComment", (signedComment ?: debugComment)?.let { asciiJson(it) })
+        output.setAttribute("UserComment", (signedComment ?: encodedComment(hiddenWatermark, debugComment))?.let { asciiJson(it) })
         output.saveAttributes()
     }
 
@@ -153,6 +193,10 @@ internal object PhotoMetadata {
             val value = metadata.optString("hiddenWatermark").trim()
                 .takeIf(::isDaliWatermark)
             exif.setAttribute("ImageUniqueID", value)
+            val raw = comment(exif)
+            if (watermarkComment(raw) != null) {
+                exif.setAttribute("UserComment", encodedComment(value, captureComment(raw))?.let { asciiJson(it) })
+            }
         }
         exif.saveAttributes()
     }
@@ -160,7 +204,10 @@ internal object PhotoMetadata {
     fun read(exif: ExifInterface): JSONObject {
         val result = JSONObject()
         for ((name, tag) in fields) exif.getAttribute(tag)?.let { result.put(name, it) }
-        SignedWatermark.captureDebug(comment(exif))?.let { result.put("debug", it) }
+        val raw = comment(exif)
+        result.remove("debug")
+        captureComment(raw)?.let { result.put("debug", it) }
+        metadataIdentity(exif)?.let { result.put("hiddenWatermark", it) }
         result.put("width", exif.getAttributeInt("ImageWidth", 0))
         result.put("height", exif.getAttributeInt("ImageLength", 0))
         result.put("orientation", exif.getAttributeInt("Orientation", 1))

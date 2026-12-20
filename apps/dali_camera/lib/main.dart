@@ -534,6 +534,7 @@ class _CameraScreenState extends State<CameraScreen>
                         ),
                       if (camera.guidanceOverlayVisible &&
                           camera.coachingEnabled &&
+                          camera.analysisNotice == null &&
                           camera.landscape)
                         Positioned(
                           left: 10,
@@ -545,6 +546,7 @@ class _CameraScreenState extends State<CameraScreen>
                       if (camera.guidanceOverlayVisible &&
                           camera.guidanceDetailsVisible &&
                           camera.coachingEnabled &&
+                          camera.analysisNotice == null &&
                           camera.activeSituation.showsPersonOverlay)
                         CoachingOverlay(
                           advice: camera.advice,
@@ -699,6 +701,7 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                 ),
                 if (camera.guidanceOverlayVisible &&
+                    camera.analysisNotice == null &&
                     camera.countdown == 0 &&
                     !camera.bursting)
                   Positioned(
@@ -785,7 +788,44 @@ class _CameraScreenState extends State<CameraScreen>
                       ),
                     ),
                   ),
-                if (camera.cameraError != null || camera.message != null)
+                if (camera.viewfinderMessage == null &&
+                    camera.photoOutputReviewPending &&
+                    !camera.busy)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    right: 8,
+                    child: Material(
+                      color: Colors.black87,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Text(
+                              'Review what Dali Cam includes in new photos.',
+                            ),
+                          ),
+                          Wrap(
+                            children: [
+                              TextButton(
+                                onPressed: () => cameraSheet(
+                                  () => settings(reviewPhotoOutput: true),
+                                ),
+                                child: const Text('Review photo settings'),
+                              ),
+                              TextButton(
+                                onPressed:
+                                    camera.acknowledgePhotoOutputSettings,
+                                child: const Text('Dismiss'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (camera.viewfinderMessage != null)
                   Positioned(
                     top: 8,
                     left: 8,
@@ -799,9 +839,7 @@ class _CameraScreenState extends State<CameraScreen>
                           children: [
                             Semantics(
                               liveRegion: true,
-                              child: Text(
-                                camera.cameraError ?? camera.message!,
-                              ),
+                              child: Text(camera.viewfinderMessage!),
                             ),
                             if (camera.cameraError != null)
                               Wrap(
@@ -813,6 +851,21 @@ class _CameraScreenState extends State<CameraScreen>
                                   TextButton(
                                     onPressed: camera.host.openSettings,
                                     child: const Text('Open Settings'),
+                                  ),
+                                ],
+                              ),
+                            if (camera.cameraError == null &&
+                                camera.message == null &&
+                                camera.voiceNotice != null)
+                              Wrap(
+                                children: [
+                                  TextButton(
+                                    onPressed: () => camera.setVoice(true),
+                                    child: const Text('Retry voice shutter'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => camera.setVoice(false),
+                                    child: const Text('Turn off voice shutter'),
                                   ),
                                 ],
                               ),
@@ -2045,23 +2098,17 @@ class _CameraScreenState extends State<CameraScreen>
               children: [
                 Text(
                   unlocked
-                      ? 'Visible watermark removal, hidden watermark creation, and your offline watermark profile are enabled on this device.'
-                      : 'Enable these free features to remove the visible Dali Cam signature from new photos, create hidden watermarks, and use your offline watermark profile.',
+                      ? 'Hidden watermark tools and your offline photographer profile are available.'
+                      : 'Enable free hidden watermark tools and your offline photographer profile. Choose which marks to add in Photos settings.',
                 ),
                 const SizedBox(height: 16),
                 const ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.hide_image_outlined),
-                  title: Text('Visible watermark removal'),
-                  subtitle: Text(
-                    'New photos are saved without the visible Dali Cam signature.',
-                  ),
-                ),
-                const ListTile(
-                  contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.fingerprint),
                   title: Text('Pixel and metadata watermarks'),
-                  subtitle: Text('Choose Both, Pixels, Metadata, or Off.'),
+                  subtitle: Text(
+                    'Pixels adds an invisible signal to the image. Metadata adds an identifier to EXIF. Both combines them. Off adds neither.',
+                  ),
                 ),
                 const ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -2105,7 +2152,7 @@ class _CameraScreenState extends State<CameraScreen>
     );
   }
 
-  Future<void> settings() async {
+  Future<void> settings({bool reviewPhotoOutput = false}) async {
     camera.cancelSequence();
     await camera.refreshPhotoLocation();
     if (!mounted) return;
@@ -2154,25 +2201,26 @@ class _CameraScreenState extends State<CameraScreen>
                         ExpansionTile(
                           key: const Key('photoSettingsGroup'),
                           title: const Text('Photos'),
+                          initiallyExpanded: reviewPhotoOutput,
                           children: [
-                            ListTile(
+                            if (camera.photoOutputReviewPending)
+                              const ListTile(
+                                title: Text('Review your photo settings'),
+                                subtitle: Text(
+                                  'Your existing settings have been kept. Choose what to include in future photos.',
+                                ),
+                              ),
+                            SwitchListTile(
                               key: const Key('visibleWatermarkSetting'),
-                              leading: Icon(
-                                camera.visibleWatermarkRemoved
-                                    ? Icons.check_circle_outline
-                                    : Icons.hide_image_outlined,
-                              ),
+                              secondary: const Icon(Icons.image_outlined),
                               title: const Text('Visible Dali watermark'),
-                              subtitle: Text(
-                                camera.watermarkUnlocked
-                                    ? 'Removed from new photos with watermark features enabled.'
-                                    : camera.watermarkRemoved
-                                    ? 'Permanently removed from new photos.'
-                                    : 'Enable free watermark features to remove it.',
+                              subtitle: const Text(
+                                'Adds the Dali Cam signature to new photos.',
                               ),
-                              onTap: camera.visibleWatermarkRemoved
+                              value: camera.watermark,
+                              onChanged: camera.busy
                                   ? null
-                                  : showWatermarkFeatures,
+                                  : camera.setVisibleWatermark,
                             ),
                             ListTile(
                               key: const Key('watermarkProfile'),
@@ -2204,7 +2252,7 @@ class _CameraScreenState extends State<CameraScreen>
                               title: const Text('Hidden Dali watermark'),
                               subtitle: Text(
                                 camera.watermarkUnlocked
-                                    ? 'Both embeds an invisible pixel signal and a metadata identifier. Photo Info detects each independently.'
+                                    ? 'Pixels embeds an invisible signal in the image. Metadata adds an EXIF identifier. Both adds both marks. Off adds neither.'
                                     : 'Enable free watermark features to create hidden watermarks. Detection remains available.',
                               ),
                               onTap: camera.watermarkUnlocked
@@ -2262,36 +2310,38 @@ class _CameraScreenState extends State<CameraScreen>
                                 onPressed: camera.host.openSettings,
                                 child: const Text('Open location permissions'),
                               ),
+                            SwitchListTile(
+                              key: const Key('captureDebugToggle'),
+                              secondary: const Icon(Icons.bug_report_outlined),
+                              title: const Text(
+                                'Save capture debug information',
+                              ),
+                              subtitle: const Text(
+                                'Stores guidance and effect settings in photo metadata for troubleshooting. Nothing is uploaded.',
+                              ),
+                              value: camera.saveCaptureDebug,
+                              onChanged: camera.busy
+                                  ? null
+                                  : camera.setSaveCaptureDebug,
+                            ),
+                            if (camera.photoOutputReviewPending)
+                              TextButton(
+                                onPressed:
+                                    camera.acknowledgePhotoOutputSettings,
+                                child: const Text(
+                                  'Done reviewing photo settings',
+                                ),
+                              ),
                           ],
                         ),
                         ExpansionTile(
                           key: const Key('aboutSettingsGroup'),
                           title: const Text('About'),
                           children: [
-                            AboutSettingsContent(
-                              onRemoveWatermark:
-                                  camera.removeWatermarkPermanently,
-                              watermarkRemoved: camera.visibleWatermarkRemoved,
-                            ),
+                            const AboutSettingsContent(),
                             ExpansionTile(
                               title: const Text('Diagnostics'),
                               children: [
-                                SwitchListTile(
-                                  key: const Key('captureDebugToggle'),
-                                  secondary: const Icon(
-                                    Icons.bug_report_outlined,
-                                  ),
-                                  title: const Text(
-                                    'Save capture debug information',
-                                  ),
-                                  subtitle: const Text(
-                                    'Stores guidance and effect settings in photo metadata for troubleshooting. Nothing is uploaded.',
-                                  ),
-                                  value: camera.saveCaptureDebug,
-                                  onChanged: camera.busy
-                                      ? null
-                                      : camera.setSaveCaptureDebug,
-                                ),
                                 SwitchListTile(
                                   title: const Text('Debug overlay'),
                                   value: camera.debug,
@@ -2349,7 +2399,7 @@ class _CameraScreenState extends State<CameraScreen>
       title: const Text('Dali Camera Help'),
       content: const SingleChildScrollView(
         child: Text(
-          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nUse the quick buttons beside the preview to turn each configured effect on or off. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Effects and the Dali Cam signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Photo location is optional under Photos. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
+          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nUse the quick buttons beside the preview to turn each configured effect on or off. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
         ),
       ),
       actions: [

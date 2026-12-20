@@ -377,10 +377,14 @@ void main() {
     await camera.switchLens();
     await tester.pumpAndSettle();
     expect(camera.snapshot?.front, isFalse);
+    camera.saveCaptureDebug = true;
+    final captureTimer = Stopwatch()..start();
     await camera.capturePhoto();
+    captureTimer.stop();
     await tester.pumpAndSettle();
     expect(camera.reviewing, isTrue);
     expect(camera.original?.unsaved, isFalse, reason: camera.message);
+    debugPrint('DEVICE_CAPTURE_TO_SAVE_MS=${captureTimer.elapsedMilliseconds}');
     final captureMetadata =
         jsonDecode(
               await camera.host.photoMetadata(camera.original!.path, false),

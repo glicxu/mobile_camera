@@ -3,8 +3,36 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum PhotoMetadata {
+    private static let watermarkCommentSchema = "dali.metadata-watermark.v1"
+
     private static func isDaliWatermark(_ value: String) -> Bool {
         value.hasPrefix("DALI1-") || value.hasPrefix("DALI2-")
+    }
+
+    // EXIF ImageUniqueID is limited to 32 characters. ImageIO can drop the
+    // longer Dali identity, so store it in a versioned EXIF UserComment.
+    private static func watermarkComment(_ raw: String?) -> [String: Any]? {
+        guard let raw, let value = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any],
+              value["schema"] as? String == watermarkCommentSchema else { return nil }
+        return value
+    }
+
+    private static func metadataIdentity(_ exif: [String: Any]) -> String? {
+        let value = watermarkComment(exif["UserComment"] as? String)?["hiddenWatermark"] as? String
+            ?? exif["ImageUniqueID"] as? String
+        return value.flatMap { isDaliWatermark($0) ? $0 : nil }
+    }
+
+    private static func captureComment(_ raw: String?) -> String? {
+        if let wrapper = watermarkComment(raw) { return wrapper["captureDebug"] as? String }
+        return raw
+    }
+
+    private static func encodedComment(identity: String?, debug: String?) throws -> String? {
+        guard let identity else { return debug }
+        var wrapper: [String: Any] = ["schema": watermarkCommentSchema, "hiddenWatermark": identity]
+        wrapper["captureDebug"] = debug
+        return String(decoding: try JSONSerialization.data(withJSONObject: wrapper, options: [.sortedKeys]), as: UTF8.self)
     }
 
     static var software: String {
@@ -50,13 +78,17 @@ enum PhotoMetadata {
         var debugPayload = payload
         debugPayload?.removeValue(forKey: "hiddenWatermark")
         debugPayload?.removeValue(forKey: "hiddenWatermarkPixels")
-        exif["ImageUniqueID"] = hiddenWatermark
+        debugPayload?.removeValue(forKey: "pixelWatermarkPayload")
+        let debugComment: String?
         if debugPayload?["schema"] as? String == "dali.capture-debug.v1",
            let data = try? JSONSerialization.data(withJSONObject: debugPayload ?? [:], options: [.sortedKeys]) {
-            exif["UserComment"] = String(decoding: data, as: UTF8.self)
+            debugComment = String(decoding: data, as: UTF8.self)
         } else {
-            exif["UserComment"] = nil
+            debugComment = nil
         }
+        exif["ImageUniqueID"] = NSNull()
+        let comment = try encodedComment(identity: hiddenWatermark, debug: debugComment)
+        exif["UserComment"] = comment.map { $0 as Any } ?? NSNull()
         properties[kCGImagePropertyExifDictionary as String] = exif
         var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
         tiff["Software"] = software
@@ -70,12 +102,18 @@ enum PhotoMetadata {
         let inputExif = original[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
         var exif = output[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
         for tag in Array(exifFields.values) + ["DateTimeDigitized", "OffsetTimeDigitized", "SubsecTimeDigitized"] { exif[tag] = inputExif[tag] }
-        if captureEffectsApplied, let comment = inputExif["UserComment"] as? String,
+        if captureEffectsApplied, let comment = captureComment(inputExif["UserComment"] as? String),
            var debug = (try? JSONSerialization.jsonObject(with: Data(comment.utf8))) as? [String: Any],
            debug["schema"] as? String == "dali.capture-debug.v1" {
             debug["captureEffectsApplied"] = true
             if let data = try? JSONSerialization.data(withJSONObject: debug, options: [.sortedKeys]) {
-                exif["UserComment"] = String(decoding: data, as: UTF8.self)
+                exif["UserComment"] = try encodedComment(identity: metadataIdentity(inputExif), debug: String(decoding: data, as: UTF8.self))
+            }
+        }
+        if let identity = metadataIdentity(inputExif) {
+            exif["ImageUniqueID"] = nil
+            if watermarkComment(exif["UserComment"] as? String) == nil {
+                exif["UserComment"] = try encodedComment(identity: identity, debug: captureComment(exif["UserComment"] as? String))
             }
         }
         exif["PixelXDimension"] = output[kCGImagePropertyPixelWidth as String]
@@ -139,7 +177,9 @@ enum PhotoMetadata {
         }
         if let raw = metadata["hiddenWatermark"] as? String {
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            exif["ImageUniqueID"] = isDaliWatermark(value) ? value : nil
+            exif["ImageUniqueID"] = NSNull()
+            let comment = try encodedComment(identity: isDaliWatermark(value) ? value : nil, debug: captureComment(exif["UserComment"] as? String))
+            exif["UserComment"] = comment.map { $0 as Any } ?? NSNull()
         }
         properties[kCGImagePropertyExifDictionary as String] = exif
         if metadata["latitude"] != nil || metadata["longitude"] != nil || metadata["altitude"] != nil {
@@ -174,6 +214,10 @@ enum PhotoMetadata {
         let tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
         var result: [String: Any] = [:]
         for (name, tag) in exifFields { result[name] = exif[tag] }
+        if let wrapper = watermarkComment(exif["UserComment"] as? String) {
+            result["hiddenWatermark"] = metadataIdentity(exif)
+            result["debug"] = wrapper["captureDebug"] as? String
+        }
         if let iso = exif["ISOSpeedRatings"] as? [NSNumber] { result["iso"] = iso.first }
         for (name, tag) in tiffFields { result[name] = tiff[tag] }
         result["width"] = properties[kCGImagePropertyPixelWidth as String]
