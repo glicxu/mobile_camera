@@ -555,3 +555,12 @@ identity and icon so development builds can coexist with production installs.
   Build 21 has cleared external review and is externally available.
 - Refreshed the beta update manifest to internal 1.0.1 (22) and external
   1.0.1 (21).
+
+## Build 27 internal TestFlight release — December 20, 2026
+
+- Source `ad7a362` includes the unified compact camera layout, independent Coach toggle, Ideas, Style, guided shots and reference comparison.
+- All 139 Flutter app tests passed, analysis was clean, and the physical iPhone guided-shot regression passed. GitHub Actions shared and Android build jobs passed (run 50651907344). The iOS simulator bridge still times out at the Photos library call; physical Android QA and the remaining iPhone photo recovery and orientation matrix are pending.
+- Fresh Release archive `/tmp/dali27-readiness-release.xcarchive`, IPA `/tmp/dali27-readiness-export/dali_camera.ipa`. Apple validated and accepted the upload with no errors.
+- IPA SHA-256 `4fd3bd9bb8d0ad624dd335aff27a047b578d51fe456b4e19789c0ec29c205974`. Delivery UUID `a4ab5c16-59bf-48d8-8dca-c044278c9eca`.
+- Build 27 is VALID and IN_BETA_TESTING in the existing internal `cam testing` group. English What to Test and the existing export compliance declaration are saved. External state is READY_FOR_BETA_SUBMISSION. External testers continue to receive build 21.
+- Public beta metadata refreshed to internal 1.0.1 (27) and external 1.0.1 (21).

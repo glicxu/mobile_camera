@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "bundleId": "com.dalifin.camera",
-  "checkedAt": "2026-12-20T15:31:39.982929+00:00",
+  "checkedAt": "2026-12-20T21:49:08.644162+00:00",
   "releases": [
     {
       "version": "1.0.1",
-      "build": "22",
-      "expiresAt": "2027-03-20T08:29:57-07:00",
+      "build": "27",
+      "expiresAt": "2027-03-20T14:44:08-07:00",
       "audience": "internal"
     },
     {
