@@ -564,3 +564,10 @@ identity and icon so development builds can coexist with production installs.
 - IPA SHA-256 `4fd3bd9bb8d0ad624dd335aff27a047b578d51fe456b4e19789c0ec29c205974`. Delivery UUID `a4ab5c16-59bf-48d8-8dca-c044278c9eca`.
 - Build 27 is VALID and IN_BETA_TESTING in the existing internal `cam testing` group. English What to Test and the existing export compliance declaration are saved. External state is READY_FOR_BETA_SUBMISSION. External testers continue to receive build 21.
 - Public beta metadata refreshed to internal 1.0.1 (27) and external 1.0.1 (21).
+
+## Production App Review submission — 1.0.1 (27), December 20, 2026
+
+- Replaced build 20 in the existing iOS 1.0.1 version (`26523d17-d9b5-40a8-8be9-766aaf5cc54a`) with validated build 27.
+- Updated the English listing, What's New and reviewer instructions for Coach, Ideas, Style, guided shots and the new Photos defaults.
+- Submitted the existing review submission `f839e6ba-3577-493a-bcbc-107c75da38c5` at 2026-12-20 21:53:58 UTC. App Store Connect returned WAITING_FOR_REVIEW. Manual release remains selected.
+- Internal TestFlight remains build 27. External TestFlight remains build 21. Production 1.0.0 is live until the new version is approved and released.
