@@ -13,6 +13,7 @@ import 'watermark_identity.dart';
 import 'photo_storage.dart';
 import 'watermark_entitlement.dart';
 import 'compact_coach.dart';
+import 'guided_shot.dart';
 
 class CameraController extends ChangeNotifier implements CameraEvents {
   CameraController({
@@ -287,10 +288,93 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       compactCoachEnabled ? compactCoachActive : guidanceOverlayVisible;
   bool get compactCoachMode =>
       compactCoachEnabled && activeSituation.supportsPoseGuidance;
+  GuidedShotSession? guidedShot;
+  final Map<String, GuidedShotAttempt> _guidedAttempts = {};
+  bool get guidedShotActive => guidedShot != null;
+  GuidedShotAttempt? get guidedCaptureForReview =>
+      reviewing && !reviewingLibrary && !reviewingImport
+      ? _guidedAttempts[_historyReviewId ?? original?.id]
+      : null;
+  Advice? get _guidedFrameEvidence =>
+      guidedShotActive &&
+          isCoachingActive &&
+          canCapture &&
+          analysisNotice == null
+      ? compactCoach.visible
+      : null;
+  Advice? get guidedLiveCue {
+    final evidence = _guidedFrameEvidence;
+    final session = guidedShot;
+    // Save reference-specific proportion adjustments for the framing step.
+    // Earlier creative setup and posing steps remain available.
+    if (evidence?.type == 'reference_framing' &&
+        session != null &&
+        session.index < session.steps.length - 1) {
+      return null;
+    }
+    return evidence?.tone == AdviceTone.ready ? null : evidence;
+  }
+
+  void beginGuidedShot(CatalogEntry entry) {
+    if (!GuidedShotSession.supports(entry) ||
+        busy ||
+        reviewing ||
+        !foreground ||
+        original?.unsaved == true) {
+      return;
+    }
+    cancelSequence();
+    _resetCompactCoach();
+    guidedShot = GuidedShotSession(entry, catalog);
+    notifyListeners();
+  }
+
+  void advanceGuidedShot({bool skipped = false}) {
+    if (!canCapture ||
+        guidedShot == null ||
+        (!skipped && guidedLiveCue != null)) {
+      return;
+    }
+    guidedShot!.advance(skipped: skipped);
+    _resetCompactCoach();
+    notifyListeners();
+  }
+
+  void endGuidedShot() {
+    if (guidedShot == null) return;
+    guidedShot = null;
+    _resetCompactCoach();
+    engine.reset();
+    subjectMotionTracker.reset();
+    landscapeInstruments.reset();
+    landscapeCreativeCoach.reset();
+    contextualGuidance = null;
+    lastFrame = null;
+    advice =
+        guidance.advice ??
+        const Advice(
+          type: 'waiting',
+          recipient: 'Camera',
+          instruction: 'Frame your scene.',
+          tone: AdviceTone.waiting,
+        );
+    notifyListeners();
+  }
+
+  void retryGuidedShot(GuidedShotAttempt attempt) {
+    if (guidedShot?.entry.key != attempt.entry.key) {
+      beginGuidedShot(attempt.entry);
+    }
+    guidedShot?.restoreAttempt(attempt);
+    _resetCompactCoach();
+    notifyListeners();
+  }
+
   bool get isCoachingActive =>
       coachingEnabled && (!compactCoachEnabled || compactCoachActive);
   Advice? get compactCue =>
-      compactCoachMode &&
+      !guidedShotActive &&
+          compactCoachMode &&
           compactCoachActive &&
           coachingEnabled &&
           canCapture &&
@@ -324,45 +408,98 @@ class CameraController extends ChangeNotifier implements CameraEvents {
   }
 
   void _updateCompactCoach(NativeFrame packet, List<PhotoIssue> issues) {
-    if (!compactCoachMode || !compactCoachActive || !canCapture) {
+    final session = guidedShot;
+    final enabled = session != null
+        ? isCoachingActive
+        : compactCoachMode && compactCoachActive;
+    if (!enabled || !canCapture) {
       _resetCompactCoach();
       return;
     }
     final now = DateTime.now();
     final frame = packet.frame;
     final age = now.difference(frame.timestamp);
-    final person = packet.measurements.personBox;
     if (age > CompactCoach.frameTimeout ||
-        age < const Duration(milliseconds: -500) ||
-        !frame.people.isUsable ||
-        person == null ||
-        person.confidence <= .45) {
+        age < const Duration(milliseconds: -500)) {
       _resetCompactCoach();
-      // A lost subject invalidates prior advice immediately.
       return;
     }
     if (_lastCompactFrameId == frame.frameId) return;
     _lastCompactFrameId = frame.frameId;
-    final issue = issues.where((issue) => issue.confidence > .45).firstOrNull;
-    if (issue == null &&
-        guidance.advice == null &&
-        (!frame.faces.isUsable ||
-            (packet.measurements.faceBox?.confidence ?? 0) <= .45 ||
-            person.confidence < .65)) {
-      _resetCompactCoach();
-      return;
+    final Advice candidate;
+    if (session?.entry.kind == 'landscape') {
+      final horizon = frame.horizon.value;
+      if (!frame.horizon.isUsable ||
+          horizon == null ||
+          (frame.horizon.confidence ?? 0) <= .55 ||
+          !horizon.angleDegrees.isFinite) {
+        _resetCompactCoach();
+        return;
+      }
+      candidate = horizon.angleDegrees.abs() > 3
+          ? Advice(
+              type: 'horizon_tilted',
+              recipient: 'Photographer',
+              instruction: horizon.angleDegrees > 0
+                  ? 'Tilt left'
+                  : 'Tilt right',
+              tone: AdviceTone.warning,
+            )
+          : const Advice(
+              type: 'horizon_ready',
+              recipient: 'Camera',
+              instruction: 'Horizon looks level',
+              tone: AdviceTone.ready,
+            );
+    } else {
+      final person = packet.measurements.personBox;
+      if (!frame.people.isUsable ||
+          person == null ||
+          person.confidence <= .45) {
+        _resetCompactCoach();
+        return;
+      }
+      final issue = issues.where((issue) => issue.confidence > .45).firstOrNull;
+      final fallback = session == null ? guidance.advice : null;
+      if (issue == null &&
+          fallback == null &&
+          (!frame.faces.isUsable ||
+              (packet.measurements.faceBox?.confidence ?? 0) <= .45 ||
+              person.confidence < .65)) {
+        _resetCompactCoach();
+        return;
+      }
+      if (issue != null) {
+        candidate = CompactCoach.fromIssue(issue, mirrored: frame.mirrored);
+      } else if (session != null) {
+        final reliablePeople = frame.people.value!
+            .where((box) => box.confidence > .45)
+            .length;
+        // A close match is meaningful only for a reliable single-person
+        // detection in the same portrait orientation as the pilot reference.
+        if (packet.aspectRatio >= 1 ||
+            person.confidence < .75 ||
+            reliablePeople != 1) {
+          _resetCompactCoach();
+          return;
+        }
+        candidate = session.portraitFraming(
+          person.rect,
+          mirrored: frame.mirrored,
+        );
+      } else {
+        candidate =
+            fallback ??
+            const Advice(
+              type: 'ready',
+              recipient: 'Camera',
+              instruction: 'Framing looks good',
+              tone: AdviceTone.ready,
+            );
+      }
     }
-    final candidate = issue != null
-        ? CompactCoach.fromIssue(issue, mirrored: frame.mirrored)
-        : guidance.advice ??
-              const Advice(
-                type: 'ready',
-                recipient: 'Camera',
-                instruction: 'Framing looks good',
-                tone: AdviceTone.ready,
-              );
     final context =
-        '${packet.configurationId}:${frame.displayRotationDegrees}:${frame.lensFacing}:${activeSituation.name}:${guidance.entry?.id}:${guidance.index}';
+        '${packet.configurationId}:${frame.displayRotationDegrees}:${frame.lensFacing}:${activeSituation.name}:${session?.entry.key ?? guidance.entry?.id}:${session?.index ?? guidance.index}';
     compactCoach.update(candidate, context, now);
     _compactCoachExpiry?.cancel();
     _compactCoachExpiry = Timer(CompactCoach.frameTimeout - age, () {
@@ -482,12 +619,13 @@ class CameraController extends ChangeNotifier implements CameraEvents {
             });
     }
     final effectiveCoachingEnabled = isCoachingActive;
-    final currentAdvice = compactCoachMode
+    final compactPresentation = compactCoachMode || guidedShotActive;
+    final currentAdvice = compactPresentation
         ? compactAdvice
         : contextualGuidance?.advice ?? advice;
     final visible =
-        effectiveCoachingEnabled &&
-        (compactCoachMode ? compactAdvice != null : guidanceShown) &&
+        (guidedShotActive || effectiveCoachingEnabled) &&
+        (compactPresentation ? compactAdvice != null : guidanceShown) &&
         countdown == 0 &&
         !bursting;
     return jsonEncode({
@@ -502,7 +640,8 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       'zoom': snapshot?.currentZoom,
       'coachingEnabled': effectiveCoachingEnabled,
       'guidanceVisible': visible,
-      'guidanceDetailsVisible': visible && guidanceDetailsVisible,
+      'guidanceDetailsVisible':
+          visible && !guidedShotActive && guidanceDetailsVisible,
       'instructionShown': visible ? currentAdvice?.instruction : null,
       'computedInstruction': effectiveCoachingEnabled
           ? currentAdvice?.instruction
@@ -510,10 +649,19 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       'instructionType': effectiveCoachingEnabled ? currentAdvice?.type : null,
       'recipient': effectiveCoachingEnabled ? currentAdvice?.recipient : null,
       'tone': effectiveCoachingEnabled ? currentAdvice?.tone.name : null,
-      'detail': effectiveCoachingEnabled && !compactCoachMode
+      'detail': effectiveCoachingEnabled && !compactPresentation
           ? contextualGuidance?.detail ?? guidanceDetail
           : null,
-      if (guidance.entry != null)
+      if (guidedShot case final session?)
+        'guide': {
+          'id': session.entry.id,
+          'title': session.entry.title,
+          'package': session.entry.package,
+          'step': session.index + 1,
+          'complete': session.complete,
+          'cue': session.complete ? null : session.instruction,
+        }
+      else if (guidance.entry != null)
         'guide': {
           'id': guidance.entry!.id,
           'title': guidance.entry!.title,
@@ -1526,7 +1674,17 @@ class CameraController extends ChangeNotifier implements CameraEvents {
     bool fromSequence = false,
   }) async {
     if (fromSequence ? !_captureReady : !canCapture) return;
-    final cueAtShutter = compactCue;
+    final session = guidedShot;
+    final attempt = session?.attempt(_guidedFrameEvidence);
+    final cueAtShutter = session == null
+        ? compactCue
+        : guidedLiveCue ??
+              Advice(
+                type: 'guided_shot_${session.entry.key}_${session.index}',
+                recipient: session.recipient,
+                instruction: session.instruction,
+                tone: AdviceTone.waiting,
+              );
     _resetCompactCoach();
     busy = true;
     takingPhoto = true;
@@ -1561,6 +1719,12 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       takingPhoto = false;
       capturedPhotoSequence++;
       _pendingCaptureId = original!.id;
+      if (attempt != null) {
+        _guidedAttempts[original!.id] = attempt;
+        if (_guidedAttempts.length > 25) {
+          _guidedAttempts.remove(_guidedAttempts.keys.first);
+        }
+      }
       if (prior != null &&
           !history.any((p) => p.id == prior.id) &&
           !_savedCaptures.containsValue(prior)) {
@@ -1974,7 +2138,7 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       countdown--;
     }
     notifyListeners();
-    if (epoch == _sequence) await capturePhoto(review: false);
+    if (epoch == _sequence) await capturePhoto(review: guidedShotActive);
   }
 
   Future<void> beginLongPress() async {
@@ -3012,6 +3176,19 @@ class CameraController extends ChangeNotifier implements CameraEvents {
       signals = signals.withSubjectMotion(
         subjectMotionTracker.update(signals, packet.frame.timestamp),
       );
+      if (guidedShot case final session?) {
+        final issues = engine
+            .issues(packet.measurements, includePosture: false)
+            .where(
+              (issue) =>
+                  !(issue.type == 'face_missing' &&
+                      data['faceStatus'] == 'unavailable'),
+            )
+            .toList();
+        _updateCompactCoach(packet, session.prioritize(issues));
+        notifyListeners();
+        return;
+      }
       if (shootingMode == PhotographicSituation.auto &&
           !busy &&
           !sequenceActive &&

@@ -20,15 +20,14 @@ void main() {
       reason: 'Save any retained photo before running the device pilot.',
     );
     final prefs = await SharedPreferences.getInstance();
-    const keys = [
-      'compactCoachEnabled',
-      'compactCoachActive',
-      'voicePreferred',
-    ];
-    final previous = {for (final key in keys) key: prefs.getBool(key)};
-    await prefs.setBool('voicePreferred', false);
-    await prefs.setBool('compactCoachEnabled', false);
-    await prefs.setBool('compactCoachActive', true);
+    // Keep the real history and other settings available to the controller,
+    // but isolate UI test changes even if the device connection drops.
+    SharedPreferences.setMockInitialValues({
+      for (final key in prefs.getKeys()) key: prefs.get(key)!,
+      'voicePreferred': false,
+      'compactCoachEnabled': false,
+      'compactCoachActive': true,
+    });
     final camera = CameraController();
     try {
       await tester.pumpWidget(DaliApp(controller: camera, onboarding: false));
@@ -81,8 +80,47 @@ void main() {
       await tester.tap(find.byKey(const Key('compactIdeasButton')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Close example photos'), findsOneWidget);
-      await tester.tap(find.byTooltip('Close example photos'));
-      await tester.pumpAndSettle();
+      final situation = camera.shootingMode;
+      for (final (kind, id) in [('pose', 'M1'), ('landscape', 'MT1')]) {
+        if (kind == 'landscape') {
+          await tester.tap(find.byKey(const Key('compactIdeasButton')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(Key('exampleCategory_$kind')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('examplePhoto_$id')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tryThisShot')));
+        await tester.pumpAndSettle();
+        expect(camera.guidedShot?.entry.id, id);
+        expect(camera.canCapture, isTrue);
+        expect(tester.element(find.byType(UiKitView)), same(view));
+        final thumbnail = find.byKey(const Key('guidedReferenceThumbnail'));
+        await tester.ensureVisible(thumbnail);
+        await tester.tap(thumbnail);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('guidedReferencePeek')), findsOneWidget);
+        expect(camera.canCapture, isTrue);
+        await tester.tap(find.byTooltip('Hide enlarged reference'));
+        await tester.pumpAndSettle();
+        for (final control in ['guidedShotNext', 'guidedShotSkip']) {
+          final button = find.byKey(Key(control));
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+        expect(camera.guidedShot!.index, 2);
+        expect(camera.guidedShot!.confirmedSteps, 1);
+        expect(camera.guidedShot!.skippedSteps, 1);
+        await tester.ensureVisible(find.byTooltip('Exit guided shot'));
+        await tester.tap(find.byTooltip('Exit guided shot'));
+        await tester.pumpAndSettle();
+        expect(camera.guidedShot, isNull);
+        expect(camera.canCapture, isTrue);
+        expect(camera.shootingMode, situation);
+        expect(camera.filter, filter);
+        expect(camera.beautifier, beautifier);
+      }
       final after = (await diagnostics.invokeMapMethod<String, dynamic>(
         'status',
       ))!;
@@ -93,19 +131,12 @@ void main() {
       expect(camera.canCapture, isTrue);
       expect(find.byKey(const Key('shutter')).hitTestable(), findsOneWidget);
       debugPrint(
-        'COMPACT_COACH_STYLE_DEVICE: PASS; native preview active, attachments=${after['attachments']}',
+        'GUIDED_SHOT_DEVICE: PASS; native preview active, attachments=${after['attachments']}',
       );
     } finally {
       await tester.pumpWidget(const SizedBox());
       await camera.pause();
       camera.dispose();
-      for (final entry in previous.entries) {
-        if (entry.value == null) {
-          await prefs.remove(entry.key);
-        } else {
-          await prefs.setBool(entry.key, entry.value!);
-        }
-      }
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

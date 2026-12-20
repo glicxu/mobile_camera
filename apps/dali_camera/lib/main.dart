@@ -30,6 +30,8 @@ import 'camera_tutorial.dart';
 import 'beautifier_quick_sheet.dart';
 import 'filter_quick_sheet.dart';
 import 'style_sheet.dart';
+import 'guided_shot.dart';
+import 'guided_shot_widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -131,6 +133,8 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   int presentedCameraSheets = 0;
+  bool guidedReferenceExpanded = false;
+  String? guidedReferenceKey;
   final GlobalKey previewPlatformViewKey = GlobalKey(
     debugLabel: 'camera-preview',
   );
@@ -168,6 +172,11 @@ class _CameraScreenState extends State<CameraScreen>
   void refresh() {
     if (mounted) {
       setState(() {
+        final referenceKey = camera.guidedShot?.entry.key;
+        if (guidedReferenceKey != referenceKey) {
+          guidedReferenceKey = referenceKey;
+          guidedReferenceExpanded = false;
+        }
         if (!camera.reviewing && reviewFullScreen) {
           reviewFullScreen = false;
           unawaited(applyReviewSystemUi());
@@ -562,6 +571,7 @@ class _CameraScreenState extends State<CameraScreen>
                           ),
                         ),
                       if (camera.guidanceShown &&
+                          !camera.guidedShotActive &&
                           !camera.compactCoachMode &&
                           camera.coachingEnabled &&
                           camera.analysisNotice == null &&
@@ -574,6 +584,7 @@ class _CameraScreenState extends State<CameraScreen>
                           ),
                         ),
                       if (camera.guidanceShown &&
+                          !camera.guidedShotActive &&
                           !camera.compactCoachMode &&
                           camera.guidanceDetailsVisible &&
                           camera.coachingEnabled &&
@@ -731,6 +742,100 @@ class _CameraScreenState extends State<CameraScreen>
                     ],
                   ),
                 ),
+                if (camera.guidedShotActive &&
+                    camera.canCapture &&
+                    guidedReferenceExpanded)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Material(
+                      key: const Key('guidedReferencePeek'),
+                      color: Colors.black.withValues(alpha: .88),
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: (previewBounds.maxWidth * .36).clamp(
+                          90.0,
+                          150.0,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                IconButton(
+                                  tooltip: 'View reference details',
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () => cameraSheet(
+                                    () => showGuidedReference(
+                                      camera.guidedShot!.entry,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.open_in_full,
+                                    size: 18,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Hide enlarged reference',
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () => setState(
+                                    () => guidedReferenceExpanded = false,
+                                  ),
+                                  icon: const Icon(Icons.close, size: 20),
+                                ),
+                              ],
+                            ),
+                            SizedBox(
+                              height: (previewBounds.maxHeight * .42 - 36)
+                                  .clamp(32.0, 160.0),
+                              child: Image.asset(
+                                camera.guidedShot!.entry.asset,
+                                fit: BoxFit.contain,
+                                semanticLabel: 'Enlarged reference photo',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (camera.guidedShotActive && camera.canCapture)
+                  Positioned(
+                    left: 10,
+                    right: 10,
+                    bottom: 8,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: 360,
+                          maxHeight:
+                              previewBounds.maxHeight *
+                              (guidedReferenceExpanded ? .48 : .68),
+                        ),
+                        child: GuidedShotPanel(
+                          session: camera.guidedShot!,
+                          cue: camera.guidedLiveCue,
+                          onReference: () => setState(
+                            () => guidedReferenceExpanded =
+                                !guidedReferenceExpanded,
+                          ),
+                          onNext: () => camera.advanceGuidedShot(),
+                          onSkip: () => camera.advanceGuidedShot(skipped: true),
+                          onExit: camera.endGuidedShot,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (camera.compactCue case final cue?)
                   Positioned(
                     left: 12,
@@ -790,6 +895,7 @@ class _CameraScreenState extends State<CameraScreen>
                     ),
                   ),
                 if (camera.guidanceShown &&
+                    !camera.guidedShotActive &&
                     !camera.compactCoachMode &&
                     camera.analysisNotice == null &&
                     camera.countdown == 0 &&
@@ -1008,7 +1114,7 @@ class _CameraScreenState extends State<CameraScreen>
               height: 54,
               child: CameraSelectionRow(
                 camera: camera,
-                showGuides: camera.guidanceShown,
+                showGuides: camera.guidanceShown && !camera.guidedShotActive,
                 onFilterLongPress: () =>
                     cameraSheet(() => showFilterQuickSheet(context, camera)),
                 onBeautifierLongPress: () => cameraSheet(
@@ -1651,6 +1757,15 @@ class _CameraScreenState extends State<CameraScreen>
                 }
               },
             ),
+          if (reviewTool == null && camera.guidedCaptureForReview != null)
+            TextButton.icon(
+              key: const Key('guidedReferenceComparison'),
+              onPressed: camera.busy || camera.reviewLoading
+                  ? null
+                  : () => compareGuidedPhoto(camera.guidedCaptureForReview!),
+              icon: const Icon(Icons.compare_outlined),
+              label: const Text('Compare with reference'),
+            ),
           if (camera.busy || camera.reviewLoading)
             const LinearProgressIndicator(minHeight: 2),
           if (camera.message != null)
@@ -1877,19 +1992,25 @@ class _CameraScreenState extends State<CameraScreen>
     if (mounted) setState(() => compare = true);
   }
 
-  Future<void> examplePhotos() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (ctx) => SizedBox(
-      height: MediaQuery.sizeOf(ctx).height * .85,
-      child: ExamplePhotos(
-        catalog: camera.catalog,
-        initialKind: camera.catalogKind,
-        onExample: details,
+  Future<void> examplePhotos() async {
+    final selected = await showModalBottomSheet<CatalogEntry>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.sizeOf(ctx).height * .85,
+        child: ExamplePhotos(
+          catalog: camera.catalog,
+          initialKind: camera.catalogKind,
+          onExample: (entry) async {
+            final shot = await referenceDetails(entry, syncSelection: false);
+            if (shot != null && ctx.mounted) Navigator.pop(ctx, shot);
+          },
+        ),
       ),
-    ),
-  );
+    );
+    if (mounted && selected != null) camera.beginGuidedShot(selected);
+  }
 
   Future<void> chooser() async {
     camera.cancelSequence();
@@ -1903,24 +2024,100 @@ class _CameraScreenState extends State<CameraScreen>
           catalog: camera.catalog,
           kind: camera.catalogKind,
           selected: camera.guidance.entry,
-          onExample: details,
+          onExample: (entry) async {
+            final shot = await referenceDetails(entry);
+            if (shot != null && ctx.mounted) Navigator.pop(ctx, (guided: shot));
+          },
         ),
       ),
     );
     if (!mounted) return;
     if (result == 'natural') camera.choose(null);
     if (result is CatalogEntry) camera.choose(result);
+    if (result case (guided: final CatalogEntry entry)) {
+      camera.beginGuidedShot(entry);
+    }
   }
 
-  Future<void> details(CatalogEntry item) => showModalBottomSheet<void>(
+  Future<void> details(CatalogEntry item) async {
+    final shot = await referenceDetails(item);
+    if (mounted && shot != null) camera.beginGuidedShot(shot);
+  }
+
+  Future<CatalogEntry?> referenceDetails(
+    CatalogEntry item, {
+    bool syncSelection = true,
+  }) => showModalBottomSheet<CatalogEntry>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (ctx) => SizedBox(
       height: MediaQuery.sizeOf(ctx).height * .85,
-      child: ReferenceDetails(camera: camera, initial: item),
+      child: ReferenceDetails(
+        camera: camera,
+        initial: item,
+        syncSelection: syncSelection,
+      ),
     ),
   );
+  Future<void> showGuidedReference(CatalogEntry entry) =>
+      showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (ctx) => SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * .85,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(entry.title),
+                  trailing: TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Done'),
+                  ),
+                ),
+                Expanded(child: Image.asset(entry.asset, fit: BoxFit.contain)),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    camera.catalog.lightDescription(entry),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Future<void> compareGuidedPhoto(GuidedShotAttempt attempt) async {
+    if (camera.busy || camera.reviewLoading || camera.selected == null) return;
+    final photo = camera.selected!;
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => GuidedShotComparison(
+        attempt: attempt,
+        photoPath: photo.path,
+        canLeaveReview: camera.original?.unsaved != true,
+      ),
+    );
+    if (!mounted || result == null || camera.original?.unsaved == true) return;
+    if (result != 'retry' && result != 'done') return;
+    if (!await leaveReviewEdits()) return;
+    if (!mounted) return;
+    if (result == 'done' && camera.guidedShot?.entry.key == attempt.entry.key) {
+      camera.endGuidedShot();
+    }
+    await camera.returnToCamera();
+    if (result == 'retry' && mounted) camera.retryGuidedShot(attempt);
+  }
+
   Future<void> recentPhotos() => showModalBottomSheet<void>(
     context: context,
     useSafeArea: true,
@@ -2568,7 +2765,7 @@ class _CameraScreenState extends State<CameraScreen>
       title: const Text('Dali Camera Help'),
       content: const SingleChildScrollView(
         child: Text(
-          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nWith the compact Coach preview enabled, open Style for Filters and Beautifier, choose Off, Auto or Presets, or open Detailed adjustments. In the regular Guide view, use the individual quick buttons beside the preview. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. Try the compact Coach preview under Settings > Coach. Turn Coach off at any time and open Ideas to browse examples. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
+          'Take a photo\nChoose Auto, Portrait, Landscape, Food, or another Situation at the top. Each Situation coordinates coaching, effects, focus, and capture behavior. Open Situation to see what was applied; Use mode defaults clears overrides and applies the full recipe. Action favors a shorter automatic exposure in good light and returns to standard Auto in low light or on unsupported cameras. Tap Guide for live framing and lighting suggestions. Tap Example photos in the guidance panel to browse Portrait, Landscape, and Food examples, then tap a thumbnail for the full photo. Browsing examples works with Guides off. Choose Try this shot on a guided example to follow its camera and posing steps. Use Next or Skip, and take a photo whenever ready. In review, Compare with reference offers Try again and Done. Pinch the preview or use − and + to zoom. Tap the shutter for one photo, or hold it for a paced burst.\n\nManual controls\nTap M to open Focus, Blur, and Exposure. Focus lets you choose a point in the preview and overrides mode focus until Use mode defaults is selected. Blur softens the background around the subject. Exposure adjusts EV while shutter speed and ISO remain automatic. Reset Auto clears the manual adjustments.\n\nFilters and Beautifier\nWith the compact Coach preview enabled, open Style for Filters and Beautifier, choose Off, Auto or Presets, or open Detailed adjustments. In the regular Guide view, use the individual quick buttons beside the preview. Auto follows the active Situation. A Custom or Off choice overrides the mode until you select Use mode defaults. Enabled effects and any selected visible signature are applied before the photo is saved.\n\nPhotos and review\nThe lower-left tile shows your latest photo. Before the first photo, its placeholder opens the photo library. In review, use Share, Favorite, Info, Delete, or Edit. Double-tap the photo to enter full screen, and double-tap again to restore the controls. Pinch to zoom, and swipe at normal zoom to browse. Photo options provides the library, thumbnails, and photo import. Before, After, and Split help compare edits.\n\nSettings\nThe top-right gear contains shutter controls, Filters, Beautifier, Focus and Exposure, Photos, About, and Help. Use Photos to choose the visible signature, hidden watermarks, photo location and capture debug metadata. New installations start with all four off. Watermark tools are free. Changes apply to future captures. Try the compact Coach preview under Settings > Coach. Turn Coach off at any time and open Ideas to browse examples. The tutorial is under Help.\n\nPrivacy\nYour photos and camera analysis stay on your phone. On Android, Google ML Kit collects technical diagnostics, feature usage, and device or installation identifiers. Read the privacy policy under Settings > About for details.',
         ),
       ),
       actions: [

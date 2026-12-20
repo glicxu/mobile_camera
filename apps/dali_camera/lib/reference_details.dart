@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:dali_camera_core/dali_camera_core.dart';
 import 'camera_controller.dart';
 import 'distance_swipe.dart';
+import 'guided_shot.dart';
 
 class ReferenceDetails extends StatefulWidget {
   const ReferenceDetails({
     super.key,
     required this.camera,
     required this.initial,
+    this.syncSelection = true,
   });
   final CameraController camera;
   final CatalogEntry initial;
+  final bool syncSelection;
   @override
   State<ReferenceDetails> createState() => _ReferenceDetailsState();
 }
@@ -27,7 +30,7 @@ class _ReferenceDetailsState extends State<ReferenceDetails> {
     setState(
       () => item = entries[(index + offset + entries.length) % entries.length],
     );
-    widget.camera.choose(item);
+    if (widget.syncSelection) widget.camera.choose(item);
   }
 
   @override
@@ -40,6 +43,28 @@ class _ReferenceDetailsState extends State<ReferenceDetails> {
           child: const Text('Done'),
         ),
       ),
+      if (GuidedShotSession.supports(item))
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                key: const Key('tryThisShot'),
+                onPressed: widget.camera.busy
+                    ? null
+                    : () => Navigator.pop(context, item),
+                icon: const Icon(Icons.camera_alt_outlined),
+                label: const Text('Try this shot'),
+              ),
+              Text(
+                'Uses your current camera and Style settings.',
+                style: Theme.of(context).textTheme.labelMedium,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
       Expanded(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),

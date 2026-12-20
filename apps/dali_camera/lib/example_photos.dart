@@ -1,5 +1,6 @@
 import 'package:dali_camera_core/dali_camera_core.dart';
 import 'package:flutter/material.dart';
+import 'guided_shot.dart';
 
 /// Browsing examples is independent of enabling a live guide.
 class ExamplePhotos extends StatefulWidget {
@@ -23,9 +24,13 @@ class _ExamplePhotosState extends State<ExamplePhotos> {
 
   @override
   Widget build(BuildContext context) {
-    final entries = widget.catalog.entries
+    final examples = widget.catalog.entries
         .where((entry) => entry.kind == kind)
         .toList();
+    final entries = [
+      ...examples.where(GuidedShotSession.supports),
+      ...examples.where((entry) => !GuidedShotSession.supports(entry)),
+    ];
     return Column(
       children: [
         ListTile(
@@ -91,10 +96,20 @@ class _ExamplePhotosState extends State<ExamplePhotos> {
                       ),
                       Padding(
                         padding: const EdgeInsets.all(8),
-                        child: Text(
-                          entry.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              entry.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (GuidedShotSession.supports(entry))
+                              Text(
+                                'Guided shot',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                          ],
                         ),
                       ),
                     ],

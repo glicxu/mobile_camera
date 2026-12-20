@@ -88,6 +88,18 @@ Development build 1.0.1 (24) adds a single Style entry when Compact Coach previe
 
 The app suite passed all 129 tests, including Style selection, custom preference persistence, portrait and landscape large-text layouts, and returning to the shutter. The iPhone device check passed with Style and Ideas open/close, unchanged effect preferences when browsing, and a continuously active native preview with one attachment. Build 24 is a separate development pilot and TestFlight remains at build 22.
 
+### December 20, 2026 · Guided shot pilot and product review
+
+Development build 1.0.1 (25) adds Try this shot to Relaxed standing, Weight-shift stance, Seated forward lean, and Foreground trail to peak. The gallery prioritizes these four supported references, and browsing individual photos never starts a new guide. The photographer can enlarge the pinned reference while the shutter remains usable, follow manual Next or Skip steps, and exit without changing the previous camera mode or Style choices. A guided single capture opens ordinary review with an optional reference comparison and Try again or Done.
+
+The product review examined the four actual reference assets. All use vertical composition. The initial generic steps omitted the amount of space needed around the person, the path and peak placement in the landscape example, and the reference orientation. The reviewed steps now specify camera height and orientation, subject placement, crop, and foreground placement. The enlarged reference also offers a lighting tip in its detail view.
+
+For the three portrait examples, live guidance checks the detected person's height and horizontal placement against broad reference-specific ranges when a reliable single-person detection and portrait orientation are available. It prioritizes urgent framing corrections and only shows reference-specific proportion adjustments at the framing step, so posing remains manual. Landscape guidance gives a horizon correction when reliable horizon evidence exists. Comparison feedback describes the measured observation at capture time and omits it when evidence is unavailable. The comparison is useful for deliberate practice, with actual photo preference still to be measured.
+
+The studio portrait examples and sunset landscape make the composition easy to understand, but their lighting and surroundings may be difficult to reproduce in an everyday setting. For the pilot, ask the photographer to take a normal photo and a guided photo of the same person or scene, then compare them without knowing which was coached. Record whether the framing is preferred, whether the reference is visible enough while composing, and whether advancing instructions delays the shutter. Keep the B3 and D2 targets provisional until real participants have completed that exercise.
+
+Verification: all 137 app tests and final analysis passed. Two physical iPhone guided-shot navigation checks passed, including switching between portrait and landscape references, manual progress and exit, and a continuously active native preview with one attachment. The final additional physical check for enlarging the reference lost the Flutter driver connection and was stopped after its expected timeout; the same enlargement and capture-availability behavior passed widget tests in both screen orientations. The normal development build 25 was rebuilt, installed and launched. The interrupted test left Compact Coach preview and Voice shutter off; the user was informed. The device test now clones preferences into an isolated in-memory store to prevent this issue on future runs. TestFlight remains at build 22.
+
 ## A. Make capture dependable
 
 ### A1 · Establish a baseline and reproduce failures (1–2 days)
